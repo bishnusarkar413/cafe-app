@@ -1,0 +1,8 @@
+V3.28 (version 0.2.0) - ORDER / ASSIGN FIX
+- Delivery Boy assign aur status update ab sach me check hote hain: agar database ne update roka to ab saaf error dikhega (pehle "assigned" dikhata tha par hota nahi tha).
+- Naya SQL: supabase/migrations/202612190001_fix_order_assign.sql -> orders ki UPDATE permission/policy aur status constraint theek karta hai.
+
+KARNE KE STEPS:
+1. Supabase Dashboard > SQL Editor me 202612190001_fix_order_assign.sql chalayein.
+2. Admin/Master aur Delivery Boy dono Logout karke dobara Login karein.
+3. App dobara build karein (Android Studio).

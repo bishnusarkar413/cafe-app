@@ -1,0 +1,14 @@
+{
+  "rules": {
+    "foods": { ".read": true, ".write": "auth != null && auth.token.admin == true" },
+    "orders": {
+      ".read": "auth != null",
+      "$orderId": {
+        ".write": "auth != null && (auth.token.admin == true || newData.child('customerUid').val() == auth.uid)"
+      }
+    },
+    "deliveryLocations": {
+      "$orderId": { ".read": "auth != null", ".write": "auth != null" }
+    }
+  }
+}

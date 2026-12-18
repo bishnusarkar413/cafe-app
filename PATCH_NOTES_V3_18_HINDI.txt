@@ -1,0 +1,3 @@
+V3.18 - Order Cancel/Delete ab Edge Function ke bina:
+- Supabase SQL Editor me supabase/migrations/202611290001_master_manage_order_rpc.sql chalayein (ek baar).
+- App ab /rest/v1/rpc/master_manage_order call karta hai (sirf MASTER). manage-order Edge Function ki zaroorat nahi.

@@ -1,0 +1,2 @@
+[functions.customer-orders]
+verify_jwt = false

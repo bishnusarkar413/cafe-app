@@ -1,0 +1,7 @@
+V3.26 (version 0.1.8)
+- Har item par discount % (kata hua rate + "N% OFF") aur rating (star) dikhti hai.
+- My Order / Checkout me bill: Subtotal, You save, Delivery charge, TOTAL.
+- Home par "Delivery charge" line. Charge Master ke Settings (Delivery charge) se aata hai.
+- Admin panel: har item par DISCOUNT / RATING button; Add item me bhi.
+- Server: supabase/functions/customer-orders/index.ts naya deploy karna zaroori hai (delivery charge order total me judta hai).
+- Note: menu (discount/rating) har phone par alag save hota hai.

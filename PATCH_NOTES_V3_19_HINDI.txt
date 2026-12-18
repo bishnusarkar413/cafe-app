@@ -1,0 +1,5 @@
+V3.19 (version 0.1.1)
+- Delete/Cancel Order: pehle database function master_manage_order, fail hone par Edge Function manage-order se try hota hai.
+- Error me dono jagah ki wajah dikhti hai.
+- Zaroori: Supabase SQL Editor me 202611290001_master_manage_order_rpc.sql chalayein (ho chuka hai).
+- Naya APK banakar install karein (purana APK hatana zaroori nahi, versionCode 2 hai).

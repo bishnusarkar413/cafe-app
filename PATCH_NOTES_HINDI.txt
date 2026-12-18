@@ -1,0 +1,125 @@
+24 MEMORY RECORD CAFE - V3 Patch (Admin Orders नहीं दिख रहे थे)
+
+असली कारण:
+Staff Login (Master/Admin/Delivery) सिर्फ़ "DEMO MODE" में खुल रहा था। Demo mode में Supabase में Login होता ही नहीं, इसलिए Live Orders हमेशा खाली / "Demo mode में उपलब्ध नहीं" दिखते थे।
+
+इस patch में बदलाव (MainActivity.kt):
+1. असली Staff Login: Username + Password से Supabase में Login, फिर staff_profiles से role जाँचा जाता है (Block/Inactive account और गलत role पर रोक)।
+2. Token expire (HTTP 401 / JWT) होने पर refresh token से अपने-आप नया token लेकर Orders दोबारा खींचे जाते हैं।
+3. Order Management स्क्रीन हर 20 सेकंड में अपने-आप Refresh होती है, नया Customer Order अपने-आप दिखेगा।
+4. Orders load न हों तो कारण स्क्रीन पर लाल text में दिखता है (सिर्फ़ Toast नहीं)।
+
+Supabase में ज़रूरी (एक बार):
+  - supabase/migrations/202611250001_orders_admin_visibility.sql चलाएँ।
+  - customer-orders Edge Function deploy होना चाहिए (ग्राहक का Order इसी से बनता है)।
+  - Admin/Master का account staff_profiles में है, is_active=true, is_blocked=false हो।
+
+Build (Termux):
+cd ~/storage/downloads/24_MEMORY_RECORD_CAFE
+gradle :app:compileDebugKotlin --stacktrace 2>&1 | tee compile-log.txt
+gradle assembleDebug --stacktrace 2>&1 | tee build-log.txt
+
+नोट: इस environment में Android SDK/Gradle नहीं है, इसलिए compile/APK build यहाँ जाँचा नहीं गया।
+
+V3.1 - Customer की जानकारी याद रखना:
+पहला Order सफल होते ही Customer का नाम, मोबाइल नंबर, Delivery Address और Location उसी के फोन में (app storage) सेव हो जाते हैं। अगली बार Checkout खोलते ही सब अपने-आप भरा मिलता है, बार-बार टाइप नहीं करना पड़ेगा। बदलना हो तो सीधे edit कर सकते हैं। Location हर Order पर नई ली जाती है; GPS न मिले तो सेव की हुई Location इस्तेमाल होती है।
+(ऐप का data clear/uninstall करने पर यह जानकारी हट जाएगी।)
+
+V3.2 - App के अंदर से Password बदलना (Supabase में अपने-आप Save):
+  - Master  -> अपना, Admin का और Delivery Boy का Password बदल सकता है।
+  - Admin   -> Delivery Boy का (और अपना) Password बदल सकता है।
+  - अपना Password बदलते समय पुराना Password पूछा जाता है (Supabase में verify होता है)।
+  - Password सीधे Supabase Auth में बदलता है, इसलिए अलग से कुछ बदलने की ज़रूरत नहीं।
+  - Admin दूसरे Admin / Master का Password नहीं बदल सकता (server पर भी रोक है)।
+ज़रूरी: supabase functions deploy master-manage-staff   (function दोबारा deploy करना होगा)
+
+V3.4 - AI/आवाज़ हटाई, Track स्क्रीन सरल, Live Navigation:
+  - Settings से Gemini/Groq/API Key/Voice बटन और उनका सारा कोड हटाया (अब सिर्फ़ Admin Panel + Back to Home)।
+  - Track स्क्रीन पर सिर्फ़ स्थिति ("डिलीवरी बॉय ऑर्डर लेकर निकल चुका है") + मैप पर लाइव GPS पॉइंट (🛵) और ग्राहक का घर (🏠)।
+  - मैप पर सड़क के रास्ते की लाइव Route लाइन + दूरी/समय (हर 5 सेकंड में अपडेट)।
+  - "Google Maps में रूट खोलें" बटन, और Delivery Boy के ऑर्डर कार्ड में "START NAVIGATION" (Turn-by-turn)।
+  - मैप का size/टाइल गड़बड़ (उल्टा-पलटा दिखना) ठीक करने के लिए invalidateSize जोड़ा।
+
+V3.5 - Permanent Master Login (fixed Username + Password):
+  - नया Edge Function: supabase/functions/master-login  (Username/Password सिर्फ़ Supabase Secrets में रहते हैं, APK में नहीं)।
+  - Master Login पर यही Username+Password डालते ही Master account अपने-आप ठीक होकर (password, login id, active/unblock) Login हो जाता है।
+    किसी ने Master का Password/Username बदल दिया हो तब भी यही Login हमेशा चलेगा।
+  - Setup (एक बार):
+      supabase secrets set MASTER_LOGIN_ID="आपका_master_id" MASTER_PASSWORD="आपका_मज़बूत_password"
+      supabase functions deploy master-login --no-verify-jwt
+  - Function deploy न हो तो पुराना सामान्य Login ही चलता रहेगा।
+
+V3.6 - Secret Master Recovery (Master Username/Password भूल जाने पर):
+  - Master Login box में नया बटन "भूल गए?"। उसमें Secret Recovery Username+Password डालकर नया Master Username+Password बनता है और अपने-आप Login हो जाता है।
+  - Recovery ID/Password सिर्फ़ Supabase Secrets में रहते हैं, APK/कोड में कहीं नहीं (किसी को दिखेंगे नहीं)।
+  - Setup (एक बार):
+      supabase secrets set RECOVERY_LOGIN_ID="आपका_secret_id" RECOVERY_PASSWORD="आपका_secret_मज़बूत_password"
+      supabase functions deploy master-recovery --no-verify-jwt
+  - Recovery ID/Password किसी को न बताएँ और Master वाले से अलग रखें।
+
+V3.7 - Cafe Settings में OFFER (Customer को दिखता है):
+  - Cafe Settings में "Customer announcement" के नीचे: Offer ON/OFF switch, Offer का नाम, Offer की जानकारी।
+  - Customer Home पर ऊपर Offer + Announcement का banner दिखता है (सिर्फ़ सुरक्षित public fields)।
+  - दोबारा deploy करें (migration की ज़रूरत नहीं):
+      supabase functions deploy manage-cafe-settings
+      supabase functions deploy customer-orders --no-verify-jwt
+
+V3.8 - Delivery/Admin Orders स्क्रीन पर "अभी कोई Order उपलब्ध नहीं" बार-बार दोहराना ठीक किया:
+  - Refresh करने पर पुरानी list हटकर नई list बनती है (पहले हर बार नीचे जुड़ती जाती थी)।
+
+V3.9 - Delivery Boy: Pickup/Drop साफ़, Order Breakup, Photo Proof, Number/Address auto-hide:
+  - Delivery card में: 📍 PICKUP (Cafe का पता + Navigate), 🏠 DROP (Customer नाम, नंबर, पता, Call, Map, Navigate), 🧾 ORDER BREAKUP।
+  - Out for Delivery के बाद "📸 DELIVERED — PHOTO" बटन: कैमरा खुलता है, फोटो सर्वर पर जाती है, तभी Order Delivered होता है।
+  - Delivered होते ही Order Delivery Boy के ऐप से गायब (Customer का नंबर/पता भी) — सर्वर (RLS) से लागू, सिर्फ़ ऐप में छुपाया नहीं गया।
+  - Master/Admin के लिए record बना रहता है और Delivered order पर "📷 DELIVERY PHOTO देखें"।
+  - Master -> Cafe Settings में नया "Cafe Pickup Address" (+ optional lat,lng) भरना ज़रूरी है।
+  - Setup (एक बार):
+      1) SQL Editor में supabase/migrations/202611280001_delivery_pickup_proof.sql चलाएँ
+      2) supabase functions deploy complete-delivery
+         supabase functions deploy manage-cafe-settings
+         supabase functions deploy customer-orders --no-verify-jwt
+
+V3.10 - Master: Order Cancel और Delete:
+  - Master के Order Management में हर order पर "❌ CANCEL ORDER" (confirm के बाद) और "🗑 DELETE ORDER" (हमेशा के लिए, फोटो/GPS समेत)।
+  - Cancel: Customer को "ऑर्डर रद्द" दिखता है, Delivery Boy की list से order हट जाता है। Delivered order cancel नहीं हो सकता।
+  - Setup: supabase functions deploy manage-order
+
+
+V3.11 - 3D Animated Logo Splash
+नई फ़ाइल: app/src/main/java/com/mummysredcafe/delivery/SplashLogoView.kt
+MainActivity.onCreate: app खुलते ही 3D लोगो चलता है (~4.8 सेकंड), टैप करने पर skip, फिर Customer Home.
+कोई नई library/dependency नहीं चाहिए.
+
+
+V3.12 - 3 भाषाएँ (English / हिन्दी / বাংলা)
+नई फ़ाइल: Lang.kt (अनुवाद dictionary + tr() function).
+- नया ऐप खुलने पर Home पेज पहले English में खुलता है.
+- Settings में "🌐 Language • भाषा • ভাষা" बटन: Customer Settings, तथा Master / Admin / Delivery तीनों Dashboard में.
+- चुनी हुई भाषा फोन में सेव रहती है.
+- अनुवाद नहीं मिला हुआ टेक्स्ट जैसा था वैसा ही दिखेगा; नया टेक्स्ट Lang.kt में जोड़ें.
+
+
+V3.13 - तीनों के लिए एक ही Staff Login
+- Settings > ADMIN PANEL दबाने पर अब role चुनने वाला मेन्यू नहीं आता; सीधे एक ही Login खुलता है.
+- Login box में तीनों नाम लिखे दिखते हैं: Master Owner / Business Admin / Delivery Boy.
+- सबके Username/Password अलग-अलग रहते हैं; Login के बाद account का role देखकर अपने-आप सही Dashboard खुलता है
+  (Master -> Master Dashboard, Admin -> Admin Dashboard, Delivery -> Delivery Dashboard).
+- Master का "भूल गए?" बटन भी इसी Login में रहता है.
+
+
+V3.14 - Login पेज सिर्फ़ "Admin Login"
+- Login box में सिर्फ़ "Admin Login" लिखा आता है (तीन role के नाम हटाए).
+- जिसका भी Username/Password डालें, उसी का Login होता है: Master, Admin या Delivery Boy; सही Dashboard अपने-आप खुलता है.
+
+
+V3.15 - Customer का Zomato जैसा Address पेज (GPS Live Map के साथ)
+- My Order > PROCEED TO CHECKOUT दबाने पर "Select delivery location" पेज खुलता है:
+  * ऊपर Search box (इलाका / सड़क का नाम खोजें)
+  * बीच में Map (OpenStreetMap, Google API key नहीं चाहिए) और बीच में Pin: Map खिसकाकर सही जगह चुनें
+  * "Use current location" बटन: Live GPS से मौजूदा लोकेशन
+  * नीचे: चुनी जगह का नाम, Address details* (मंज़िल / मकान नं.), पाने वाले का नाम और मोबाइल, "Save address"
+- Save के बाद Checkout पेज: पता + "GPS location saved" + CHANGE ADDRESS + PLACE ORDER.
+- Order के साथ यही GPS (latitude/longitude) और पूरा पता जाता है (Admin / Delivery Boy को दिखता है).
+- पता फोन में सेव रहता है; अगली बार सीधे Checkout खुलता है, बदलना हो तो CHANGE ADDRESS.
+- Status bar / keyboard के पीछे Header का दबना ठीक किया (सब स्क्रीन पर).
+- Internet जरूरी है (Map और पता खोजने के लिए).

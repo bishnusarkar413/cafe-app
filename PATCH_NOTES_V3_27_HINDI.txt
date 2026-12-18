@@ -1,0 +1,14 @@
+V3.27 (version 0.1.9) - PLAY STORE READY PATCH
+- targetSdk/compileSdk 36 (Play Store ab naye apps ke liye API 36 maangta hai). AGP 8.9.2.
+- Customer data auto-delete: supabase/migrations/202611300001_customer_data_retention.sql (order delivered/cancelled ke 24 ghante baad naam, phone, address, location mitta hai).
+- "Mera data hatayen" button (Home ke neeche + Track screen). Naya server action: delete_my_data.
+- Location permission se pehle kaaran wala dialog (Play "prominent disclosure").
+- Privacy Policy button + docs/privacy-policy.html, docs/data-deletion.html (YOUR_EMAIL_HERE / YOUR_PHONE_HERE badlein, phir kisi free site par hosting karein).
+- Release signing local.properties se; allowBackup band.
+
+ZAROORI STEPS (aapko karne hain):
+1. Supabase: migration 202611300001 chalayein (pg_cron Extensions me ON karein). Function customer-orders dobara deploy karein.
+2. docs/*.html me email/phone badlein, GitHub Pages par daalein. Link local.properties me: PRIVACY_POLICY_URL=https://...
+3. Keystore banayein, local.properties me RELEASE_STORE_FILE, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD daalein. Build > Generate Signed Bundle (AAB).
+4. Android Studio me khol kar build test karein (maine yahan compile nahi kiya).
+5. Play Console: Data Safety me Collected = Phone number, Address, Precise location; Shared = none; Purpose = App functionality; Data deletion URL = data-deletion link.

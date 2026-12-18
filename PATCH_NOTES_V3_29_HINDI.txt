@@ -1,0 +1,5 @@
+V3.29 (version 0.2.1) - MASTER / ADMIN / DELIVERY BOY LOGIN-SESSION FIX
+1. Delivery Boy ki live GPS upload nahi hoti thi: login par session prefs sirf clear hota tha, aur GPS service wahin se token/user_id padhti thi. Ab login par save hota hai (logout par clear).
+2. Login ke 1 ghante baad token expire hone par Assign, Staff list/create/block, Order update, Cancel/Delete, Settings, GPS list sab fail hote the (sirf kuch screens refresh karti thi). Ab har request par 401 aane par token apne-aap refresh hokar request dobara chalti hai.
+3. GPS service aur app dono refresh token badalte hain; ab app hamesha sabse naya refresh token use karta hai (beech me logout nahi hoga).
+(V3.28 ka SQL 202612190001_fix_order_assign.sql bhi chalana zaroori hai.)
