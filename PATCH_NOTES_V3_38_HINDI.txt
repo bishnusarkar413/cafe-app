@@ -1,0 +1,4 @@
+V3.38 - Menu server seed fix
+समस्या: V3.37 में पहली बार menu server पर चढ़ाने का काम सिर्फ़ customer Home खुलने पर होता था, जबकि staff login के समय वह स्क्रीन नहीं खुलती. इसलिए server पर menu_items खाली रह जाता था.
+बदलाव: Admin/Master की MENU & STOCK स्क्रीन खुलते ही server खाली हो तो इस phone के items server पर चढ़ जाते हैं (एक बार प्रति app-session).
+Version: 0.2.6 (versionCode 17). कोई नया SQL नहीं.

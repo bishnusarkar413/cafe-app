@@ -1,0 +1,5 @@
+V3.39 - GitHub Actions से APK बिल्ड (Termux / PC की ज़रूरत नहीं)
+- .github/workflows/build-apk.yml जोड़ा गया. GitHub पर push करने या "Run workflow" दबाने पर debug APK बनता है.
+- APK Actions के Artifacts से डाउनलोड होती है: mummys-red-cafe-debug-apk.
+- GitHub repo में Secrets डालें: SUPABASE_URL और SUPABASE_PUBLISHABLE_KEY (service role key कभी नहीं).
+Version: 0.2.7 (versionCode 18).

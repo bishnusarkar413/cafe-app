@@ -1,2 +1,17 @@
+# V3.30: in sabhi functions me JWT check function ke andar khud hota hai (auth.getUser()).
+# Naye Supabase project (publishable key / naye JWT signing keys) me gateway ka verify_jwt=true
+# valid user token par bhi "401 Invalid JWT" deta hai, isliye gateway check band hai.
 [functions.customer-orders]
+verify_jwt = false
+[functions.master-login]
+verify_jwt = false
+[functions.master-recovery]
+verify_jwt = false
+[functions.master-manage-staff]
+verify_jwt = false
+[functions.manage-cafe-settings]
+verify_jwt = false
+[functions.complete-delivery]
+verify_jwt = false
+[functions.manage-order]
 verify_jwt = false

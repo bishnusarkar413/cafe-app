@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
     const { data: order, error } = await admin.from('orders').select('id,status,assigned_delivery_user_id,customer_latitude,customer_longitude').eq('tracking_token_hash', hash).maybeSingle();
     if (error || !order) return json({ error: 'Order not found for this tracking code' }, 404);
     let location = null;
-    if (order.status === 'out_for_delivery' && order.assigned_delivery_user_id) {
+    if (['picked_up', 'out_for_delivery'].includes(order.status) && order.assigned_delivery_user_id) {
       const { data } = await admin.from('delivery_locations').select('latitude,longitude,accuracy_m,recorded_at')
         .eq('order_id', order.id).eq('delivery_user_id', order.assigned_delivery_user_id).order('recorded_at', { ascending: false }).limit(1).maybeSingle();
       location = data;

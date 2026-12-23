@@ -30,8 +30,8 @@ android {
         applicationId = "com.mummysredcafe.delivery"
         minSdk = 24
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.2.1"
+        versionCode = 18
+        versionName = "0.2.7"
         buildConfigField("String", "SUPABASE_URL", quotedBuildConfig(localProps.getProperty("SUPABASE_URL", "")))
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", quotedBuildConfig(localProps.getProperty("SUPABASE_PUBLISHABLE_KEY", "")))
         // Separate read-only image source project; core orders/auth stay on SUPABASE_URL.

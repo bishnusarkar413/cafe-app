@@ -322,7 +322,51 @@ class MainActivity : Activity() {
     private fun languageButton(refresh: () -> Unit): TextView =
         button("🌐 Language • भाषा • ভাষা", Color.rgb(48, 86, 140)) { chooseLanguage(refresh) }
 
+    /** V3.37: Menu server se lo (sab devices par same menu). Server khali ho aur is device par items hon to ye device ke items server par bhej do (ek baar seed). */
+    private fun syncMenuFromServer(onChanged: () -> Unit) {
+        if (demoMode) return
+        io.execute {
+            try {
+                val arr = SupabaseApi.publicMenu()
+                val loaded = (0 until arr.length()).map { foodFromJson(arr.getJSONObject(it)) }
+                runOnUiThread {
+                    if (loaded.isEmpty()) {
+                        if (staffRole == "master" || staffRole == "admin") { foods.forEachIndexed { i, f -> pushMenuItem(f, i) } }
+                        return@runOnUiThread
+                    }
+                    if (loaded != foods.toList()) {
+                        foods.clear(); foods.addAll(loaded); saveFoods(); onChanged()
+                    }
+                }
+            } catch (_: Exception) { /* offline: is device ka saved menu chalega */ }
+        }
+    }
+
+    private fun foodFromJson(o: JSONObject): Food = Food(
+        o.optString("name", "Food item"), o.optString("category", "COMBO"), o.optInt("price", 0),
+        o.optString("description", ""), o.optString("emoji", "🍽️"), o.optBoolean("available", true),
+        o.optString("image_path", ""), o.optInt("discount_percent", 0), o.optDouble("rating", 0.0)
+    )
+
+    /** V3.37: Admin ke har menu change ko server par bhejta hai. */
+    private fun pushMenuItem(food: Food, sortOrder: Int = foods.indexOf(food).coerceAtLeast(0)) {
+        val body = JSONObject().put("name", food.name).put("category", food.category).put("price", food.price)
+            .put("description", food.description).put("emoji", food.emoji).put("available", food.available)
+            .put("image_path", food.imagePath).put("discount_percent", food.discountPercent)
+            .put("rating", food.rating).put("sort_order", sortOrder)
+        io.execute { try { SupabaseApi.upsertMenuItem(staffToken, body) } catch (e: Exception) {
+            runOnUiThread { Toast.makeText(this, tr("Menu server पर save नहीं हुआ: ") + (e.message ?: ""), Toast.LENGTH_LONG).show() }
+        } }
+    }
+
+    private fun deleteMenuFromServer(name: String) {
+        io.execute { try { SupabaseApi.deleteMenuItem(staffToken, name) } catch (e: Exception) {
+            runOnUiThread { Toast.makeText(this, tr("Menu server से delete नहीं हुआ: ") + (e.message ?: ""), Toast.LENGTH_LONG).show() }
+        } }
+    }
+
     private fun showCustomerHome() {
+        syncMenuFromServer { showCustomerHome() }
         val screen = vertical().apply { setBackgroundColor(Color.rgb(4, 8, 11)) }
         val scroll = ScrollView(this).apply { isFillViewport = true }
         val content = vertical()
@@ -821,6 +865,12 @@ class MainActivity : Activity() {
         root.addView(heading)
         customerTrackingMap = newMap()
         root.addView(customerTrackingMap, LinearLayout.LayoutParams(-1, 0, 1f))
+        // Shop (cafe) location -> map shows the shop, the path already covered and whether the rider has left the shop
+        io.execute { try {
+            val parts = (SupabaseApi.publicSettings().optJSONObject("settings")?.optString("cafe_location", "") ?: "").split(",").map { it.trim().toDoubleOrNull() }
+            val sLat = parts.getOrNull(0); val sLon = parts.getOrNull(1)
+            if (parts.size >= 2 && sLat != null && sLon != null) runOnUiThread { if (customerTrackingToken == token) customerTrackingMap?.setShop(sLat, sLon) }
+        } catch (_: Exception) { } }
         val actions = vertical().apply { setPadding(dp(12), dp(8), dp(12), dp(8)) }
         actions.addView(button("🎯 डिलीवरी बॉय पर फोकस", Color.rgb(31, 105, 150)) { customerTrackingMap?.recenter() })
         actions.addView(button("🧭 GOOGLE MAPS में रूट खोलें", Color.rgb(20, 130, 80)) {
@@ -858,7 +908,8 @@ class MainActivity : Activity() {
             val customerLon = result.optDouble("customer_longitude", Double.NaN)
             runOnUiThread {
                 if (customerTrackingToken != token) return@runOnUiThread
-                customerTrackingStatus?.text = statusText
+                val waitGps = (status == "picked_up" || status == "out_for_delivery") && loc == null
+                customerTrackingStatus?.text = tr(statusText) + (if (waitGps) tr("\n📡 डिलीवरी बॉय की GPS लोकेशन का इंतज़ार…") else "")
                 if (status == "delivered" || status == "cancelled") gpsHandler.removeCallbacks(customerTrackingRefresh)
                 if (customerLat.isFinite() && customerLon.isFinite()) {
                     trackCustLat = customerLat; trackCustLon = customerLon
@@ -874,7 +925,7 @@ class MainActivity : Activity() {
                 }
             }
         } catch (e: Exception) {
-            runOnUiThread { if (customerTrackingToken == token) customerTrackingStatus?.text = "कनेक्शन उपलब्ध नहीं है, फिर कोशिश हो रही है…" }
+            runOnUiThread { if (customerTrackingToken == token) customerTrackingStatus?.text = tr("कनेक्शन उपलब्ध नहीं है, फिर कोशिश हो रही है…") }
         } }
     }
 
@@ -929,7 +980,8 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showStaffLoginForm() {
+    private fun showStaffLoginForm(allowResume: Boolean = true) {
+        if (allowResume && resumeStaffSessionIfSaved()) return
         val box = vertical().apply { setPadding(dp(16), dp(8), dp(16), 0) }
         val user = EditText(this).apply { hint = tr("Username / Login ID"); inputType = InputType.TYPE_CLASS_TEXT; setSingleLine() }
         val pass = EditText(this).apply { hint = tr("Password"); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; setSingleLine() }
@@ -1033,26 +1085,57 @@ class MainActivity : Activity() {
 
     /** Session expire (HTTP 401 / JWT expired) hone par refresh token se naya token leta hai. */
     private fun refreshStaffSession(): Boolean {
-        // GPS service bhi token refresh karti hai (rotation) - isliye sabse naya refresh token prefs se lo.
-        val latest = sessionPrefs.getString("refresh_token", null)
-        if (!latest.isNullOrBlank()) staffRefreshToken = latest
-        if (staffRefreshToken.isBlank()) return false
-        return try {
-            val r = SupabaseApi.refresh(staffRefreshToken)
-            staffToken = r.getString("access_token")
-            staffRefreshToken = r.optString("refresh_token", staffRefreshToken)
-            saveStaffSession(r.optLong("expires_in", 3600L))
-            true
-        } catch (_: Exception) { false }
+        // V3.34: SessionManager ek hi jagah refresh karta hai (app + GPS service dono ke liye).
+        val t = SessionManager.validAccessToken(this, staffToken) ?: return false
+        staffToken = t
+        return true
     }
 
     /** V3.29: GPS service (StaffLocationService) isi prefs se token/user_id padhta hai. Pehle login par ye sirf clear hota tha, isliye rider ki GPS kabhi upload nahi hoti thi. */
     private fun saveStaffSession(expiresInSec: Long) {
-        sessionPrefs.edit().putString("user_id", staffUserId).putString("access_token", staffToken)
-            .putString("refresh_token", staffRefreshToken)
-            .putLong("expires_at", System.currentTimeMillis() + expiresInSec * 1000L).apply()
-        // Har request par expired token (401) apne-aap refresh ho: Master/Admin/Delivery sab ke liye.
-        SupabaseApi.tokenRefresher = { if (refreshStaffSession()) staffToken else null }
+        SessionManager.save(this, staffUserId, staffRole, staffName, staffToken, staffRefreshToken, expiresInSec)
+        wireTokenRefresh()
+    }
+
+    /** Har request par expired token (401) apne-aap refresh ho: Master/Admin/Delivery sab ke liye. */
+    private fun wireTokenRefresh() {
+        SupabaseApi.tokenRefresher = { stale -> SessionManager.validAccessToken(this, stale) }
+    }
+
+    /**
+     * V3.34: App band/kill hone ke baad bhi saved session se wapas andar. Staff entry par pehle yahi chalta hai.
+     * Session na chale (refresh token mar gaya / account block) to login form dikhta hai.
+     */
+    private fun resumeStaffSessionIfSaved(): Boolean {
+        if (!SessionManager.hasRefreshToken(this)) return false
+        val uid = SessionManager.savedUserId(this) ?: return false
+        val role = SessionManager.savedRole(this) ?: return false
+        val name = SessionManager.savedName(this)
+        Toast.makeText(this, tr("पिछला Login जाँचा जा रहा है…"), Toast.LENGTH_SHORT).show()
+        io.execute {
+            try {
+                val token = SessionManager.validAccessToken(this, null) ?: throw IllegalStateException("session expired")
+                val profile = SupabaseApi.profile(uid, token)
+                if (!profile.optBoolean("is_active", true) || profile.optBoolean("is_blocked", false)) {
+                    SessionManager.clear(this)  // block/deactivate ho chuka: saved session hata do
+                    throw IllegalStateException("blocked")
+                }
+                runOnUiThread {
+                    demoMode = false
+                    staffUserId = uid; staffToken = token; staffRole = role
+                    staffName = name.ifBlank { uid }
+                    wireTokenRefresh()
+                    when (role) { "master" -> showMasterDashboard(); "admin" -> showAdminDashboard(); else -> showDeliveryDashboard() }
+                }
+            } catch (_: Exception) {
+                // Sirf login form dikhao. Network ki wajah se session clear nahi karte (agli baar fir check hoga).
+                runOnUiThread {
+                    Toast.makeText(this, tr("पिछला Login खत्म हो गया। कृपया दोबारा Login करें।"), Toast.LENGTH_LONG).show()
+                    showStaffLoginForm(allowResume = false)
+                }
+            }
+        }
+        return true
     }
 
     private fun staffScreen(title: String, subtitle: String): LinearLayout {
@@ -1101,7 +1184,7 @@ class MainActivity : Activity() {
                     val fee = EditText(this).apply { hint = tr("Delivery charge (₹)"); inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL; setTextColor(Color.WHITE); setHintTextColor(muted); setText(data.optString("delivery_fee", "0")) }
                     val phone = EditText(this).apply { hint = tr("Cafe contact phone"); inputType = InputType.TYPE_CLASS_PHONE; setTextColor(Color.WHITE); setHintTextColor(muted); setText(data.optString("contact_phone", "")) }
                     val notice = EditText(this).apply { hint = tr("Customer announcement (optional)"); setTextColor(Color.WHITE); setHintTextColor(muted); setText(data.optString("announcement", "")) }
-                    val offerOn = Switch(this).apply { text = "🎁 Offer चालू करें (Customer को दिखेगा)"; setTextColor(Color.WHITE); isChecked = data.optBoolean("offer_enabled", false) }
+                    val offerOn = Switch(this).apply { text = tr("🎁 Offer चालू करें (Customer को दिखेगा)"); setTextColor(Color.WHITE); isChecked = data.optBoolean("offer_enabled", false) }
                     val offerTitle = EditText(this).apply { hint = tr("Offer का नाम (जैसे: Weekend Special)"); setTextColor(Color.WHITE); setHintTextColor(muted); setText(data.optString("offer_title", "")) }
                     val offerText = EditText(this).apply { hint = tr("Offer की जानकारी (जैसे: 2 Combo पर ₹50 छूट)"); setTextColor(Color.WHITE); setHintTextColor(muted); setText(data.optString("offer_text", "")) }
                     val cafeAddr = EditText(this).apply { hint = tr("📍 Cafe Pickup Address (Delivery Boy को दिखेगा)"); setTextColor(Color.WHITE); setHintTextColor(muted); setText(data.optString("cafe_address", "")) }
@@ -1111,7 +1194,7 @@ class MainActivity : Activity() {
                     }
                     c.addView(button("SAVE & SYNC TO SUPABASE", gold, Color.BLACK) {
                         val amount = fee.text.toString().trim().toDoubleOrNull()
-                        if (amount == null || amount < 0 || amount > 10000) { fee.error = "0 से 10000 के बीच सही charge डालें"; return@button }
+                        if (amount == null || amount < 0 || amount > 10000) { fee.error = tr("0 से 10000 के बीच सही charge डालें"); return@button }
                         val payload = JSONObject().put("accepting_orders", accepting.isChecked).put("delivery_fee", amount)
                             .put("contact_phone", phone.text.toString().trim()).put("announcement", notice.text.toString().trim())
                             .put("offer_enabled", offerOn.isChecked).put("offer_title", offerTitle.text.toString().trim()).put("offer_text", offerText.text.toString().trim())
@@ -1271,7 +1354,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (candidates.isEmpty()) { Toast.makeText(this, tr("कोई Account नहीं मिला"), Toast.LENGTH_LONG).show(); return@runOnUiThread }
                 val labels = candidates.map {
-                    val me = if (it.optString("user_id") == staffUserId) "  ← मेरा Account" else ""
+                    val me = if (it.optString("user_id") == staffUserId) tr("  ← मेरा Account") else ""
                     "${it.optString("display_name")} • ${it.optString("login_id")} (${it.optString("staff_role")})$me"
                 }.toTypedArray()
                 AlertDialog.Builder(this).setTitle(tr("किसका Password बदलना है?"))
@@ -1415,18 +1498,26 @@ class MainActivity : Activity() {
 
     private fun fmtMoney(d: Double): String = if (d == Math.floor(d)) d.toLong().toString() else String.format(Locale.US, "%.2f", d)
 
-    private fun breakupText(order: JSONObject): String {
-        val v = order.opt("items"); val sb = StringBuilder("🧾 ORDER BREAKUP\n"); var sum = 0.0
-        if (v is JSONArray && v.length() > 0) {
+    /**
+     * V3.36: Delivery boy ko sirf delivery charge dikhta hai. Items, rate aur order total nahi.
+     * Charge: "Delivery charge" row se, ya purane orders me total minus items ka jod.
+     */
+    private fun deliveryChargeOf(order: JSONObject): Double {
+        val v = order.opt("items")
+        var foodSum = 0.0
+        var feeSum = 0.0
+        var hasFeeRow = false
+        if (v is JSONArray) {
             for (k in 0 until v.length()) {
                 val row = v.optJSONObject(k) ?: continue
-                val qty = row.optInt("quantity", 1); val price = row.optDouble("unit_price", 0.0); sum += qty * price
-                sb.append("• ${row.optString("name", "Item")} × $qty  @ ₹${fmtMoney(price)} = ₹${fmtMoney(qty * price)}\n")
+                val line = row.optInt("quantity", 1) * row.optDouble("unit_price", 0.0)
+                if (row.optString("name").equals("Delivery charge", ignoreCase = true)) { hasFeeRow = true; feeSum += line }
+                else foodSum += line
             }
-            sb.append("────────\nItems total: ₹${fmtMoney(sum)}\n")
-        } else sb.append(v?.toString() ?: "Items data उपलब्ध नहीं").append("\n")
-        sb.append("Order total: ₹${order.optString("total_amount", "0")}")
-        return sb.toString()
+        }
+        if (hasFeeRow) return feeSum
+        val total = order.optDouble("total_amount", 0.0)
+        return (total - foodSum).coerceAtLeast(0.0)
     }
 
     private fun openCafePickup() {
@@ -1463,10 +1554,9 @@ class MainActivity : Activity() {
             card.addView(button("🧭 CUSTOMER तक NAVIGATE", Color.rgb(20, 130, 80)) { startNavigation(lat, lon) })
         }
         card.addView(text("🔒 Delivery पूरी होते ही Customer का नंबर और पता इस ऐप से अपने-आप हट जाएगा।", 12f, muted))
-        // BREAKUP
-        val breakup = text(breakupText(order), 14f, Color.WHITE).apply { visibility = View.GONE; setPadding(dp(4), dp(8), dp(4), dp(8)) }
-        card.addView(button("🧾 ORDER BREAKUP देखें / छुपाएँ", purple) { breakup.visibility = if (breakup.visibility == View.GONE) View.VISIBLE else View.GONE })
-        card.addView(breakup)
+        // V3.36: Delivery boy ko sirf delivery charge dikhta hai (items / rate / order total nahi).
+        val fee = deliveryChargeOf(order)
+        card.addView(text(if (fee > 0.001) "🛵 Delivery charge: ₹${fmtMoney(fee)}" else "🛵 Delivery charge: FREE / ₹0", 16f, gold, true).apply { setPadding(0, dp(10), 0, dp(4)) })
         // ACTIONS
         if (status == "out_for_delivery") {
             card.addView(button("▶ SHARE GPS FOR THIS ORDER", Color.rgb(31, 105, 150)) { startDeliveryGps(id) })
@@ -1641,7 +1731,20 @@ class MainActivity : Activity() {
         gpsHandler.postDelayed(gpsRefreshTask, 15000L)
     }
 
+    private var menuSeedChecked = false
+
+    /** V3.38: Admin/Master ke menu screen se bhi server khali ho to is phone ka menu seed karo (pehle ye sirf customer Home par hota tha, jo staff login me kabhi nahi khulta). */
+    private fun seedMenuIfServerEmpty() {
+        if (demoMode || menuSeedChecked || foods.isEmpty()) return
+        menuSeedChecked = true
+        io.execute { try {
+            val arr = SupabaseApi.publicMenu()
+            if (arr.length() == 0) runOnUiThread { foods.forEachIndexed { i, f -> pushMenuItem(f, i) } }
+        } catch (_: Exception) { menuSeedChecked = false } }
+    }
+
     private fun showAdminPanel() {
+        seedMenuIfServerEmpty()
         val root = staffScreen("MENU & STOCK", "इस डिवाइस का Menu / Stock")
         val content = dashboardContent(root)
         content.addView(button("ADD MENU ITEM", gold, Color.BLACK) { addFoodDialog() })
@@ -1650,10 +1753,10 @@ class MainActivity : Activity() {
             val row = horizontal().apply { setPadding(0, dp(8), 0, dp(8)) }
             row.addView(text("${food.name}\n₹${food.price} • ${if (food.available) "In stock" else "Out of stock"}", 14f, Color.WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(button("PHOTO", Color.rgb(37, 100, 145)) { editFoodPhotoDialog(food) }, LinearLayout.LayoutParams(dp(78), -2))
-            row.addView(button(if (food.available) "OUT" else "IN", if (food.available) Color.rgb(210,65,70) else Color.rgb(30,135,82)) { food.available = !food.available; saveFoods(); showAdminPanel() }, LinearLayout.LayoutParams(dp(68), -2))
+            row.addView(button(if (food.available) "OUT" else "IN", if (food.available) Color.rgb(210,65,70) else Color.rgb(30,135,82)) { food.available = !food.available; pushMenuItem(food); saveFoods(); showAdminPanel() }, LinearLayout.LayoutParams(dp(68), -2))
             row.addView(button("DELETE", Color.rgb(120, 35, 48)) {
                 AlertDialog.Builder(this).setTitle(tr("Delete product?")).setMessage(tr(food.name))
-                    .setNegativeButton(tr("Cancel"), null).setPositiveButton(tr("Delete")) { _, _ -> foods.remove(food); saveFoods(); showAdminPanel() }.show()
+                    .setNegativeButton(tr("Cancel"), null).setPositiveButton(tr("Delete")) { _, _ -> foods.remove(food); deleteMenuFromServer(food.name); saveFoods(); showAdminPanel() }.show()
             }, LinearLayout.LayoutParams(dp(82), -2))
             content.addView(row)
             content.addView(button("🏷 ${tr("DISCOUNT / RATING")}: ${food.discountPercent}% • ⭐ ${food.rating}", Color.rgb(60, 70, 110)) { editOfferDialog(food) })
@@ -1671,6 +1774,7 @@ class MainActivity : Activity() {
                 val index = foods.indexOf(food)
                 if (index >= 0) {
                     foods[index] = food.copy(discountPercent = d.text.toString().toIntOrNull()?.coerceIn(0, 90) ?: 0, rating = r.text.toString().toDoubleOrNull()?.coerceIn(0.0, 5.0) ?: 0.0)
+                    pushMenuItem(foods[index], index)
                     saveFoods(); showAdminPanel()
                 }
             }.show()
@@ -1691,7 +1795,7 @@ class MainActivity : Activity() {
             .setPositiveButton(tr("Save Photo")) { _, _ ->
                 val index = foods.indexOf(food)
                 if (index >= 0) {
-                    foods[index] = food.copy(imagePath = input.text.toString().trim())
+                    foods[index] = food.copy(imagePath = input.text.toString().trim()); pushMenuItem(foods[index], index)
                     saveFoods()
                     showAdminPanel()
                 }
@@ -1710,7 +1814,7 @@ class MainActivity : Activity() {
         box.addView(name); box.addView(price); box.addView(category); box.addView(description); box.addView(imagePath); box.addView(discount); box.addView(rating)
         AlertDialog.Builder(this).setTitle(tr("Add Menu Item")).setView(box).setPositiveButton(tr("Add")) { _, _ ->
             val n = name.text.toString().trim(); val p = price.text.toString().toIntOrNull()
-            if (n.isNotEmpty() && p != null && p >= 0) { val cat = category.selectedItem.toString(); foods.add(Food(n, cat, p, description.text.toString().ifBlank { "Freshly prepared at our cafe." }, if (cat == "VEG") "🥗" else if (cat == "NON-VEG") "🍗" else if (cat == "COFFEE") "☕" else if (cat == "ICE CREAM") "🍦" else if (cat == "COLD DRINK") "🥤" else "🍽️", true, imagePath.text.toString().trim(), discount.text.toString().toIntOrNull()?.coerceIn(0, 90) ?: 0, rating.text.toString().toDoubleOrNull()?.coerceIn(0.0, 5.0) ?: 0.0)); saveFoods(); showAdminPanel() }
+            if (n.isNotEmpty() && p != null && p >= 0) { val cat = category.selectedItem.toString(); foods.add(Food(n, cat, p, description.text.toString().ifBlank { "Freshly prepared at our cafe." }, if (cat == "VEG") "🥗" else if (cat == "NON-VEG") "🍗" else if (cat == "COFFEE") "☕" else if (cat == "ICE CREAM") "🍦" else if (cat == "COLD DRINK") "🥤" else "🍽️", true, imagePath.text.toString().trim(), discount.text.toString().toIntOrNull()?.coerceIn(0, 90) ?: 0, rating.text.toString().toDoubleOrNull()?.coerceIn(0.0, 5.0) ?: 0.0)); pushMenuItem(foods.last()); saveFoods(); showAdminPanel() }
             else Toast.makeText(this, tr("Enter food name and a valid price"), Toast.LENGTH_LONG).show()
         }.setNegativeButton(tr("Cancel"), null).show()
     }

@@ -1,0 +1,6 @@
+V3.31 - English भाषा चुनने पर बचा हुआ Hindi टेक्स्ट ठीक किया
+- Lang.kt में लगभग 109 नए पूरे वाक्यों का English अनुवाद जोड़ा (Order Management, Staff, Settings, Delivery, Tracking, Delete my data आदि).
+- जिन संदेशों के बीच में error/नाम जुड़ता है (जैसे "Orders load नहीं हुए: ..."), उनके Hindi हिस्से भी English में बदलते हैं.
+- कुछ जगह (Offer switch, charge error, tracking status, "My account") tr() लगाया गया.
+- Hindi भाषा में कोई बदलाव नहीं. Bangla में नए वाक्य अभी English दिखेंगे.
+V3.30 की config.toml (verify_jwt=false) भी इसमें शामिल है.

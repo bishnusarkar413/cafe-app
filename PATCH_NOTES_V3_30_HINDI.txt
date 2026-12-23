@@ -1,0 +1,9 @@
+V3.30 - Login ke baad 401 (Invalid JWT) fix
+Edge Functions ko --no-verify-jwt ke saath dobara deploy karein (supabase/config.toml me ab sab functions ke liye verify_jwt=false):
+supabase functions deploy master-login --no-verify-jwt
+supabase functions deploy master-recovery --no-verify-jwt
+supabase functions deploy master-manage-staff --no-verify-jwt
+supabase functions deploy manage-cafe-settings --no-verify-jwt
+supabase functions deploy complete-delivery --no-verify-jwt
+supabase functions deploy manage-order --no-verify-jwt
+supabase functions deploy customer-orders --no-verify-jwt

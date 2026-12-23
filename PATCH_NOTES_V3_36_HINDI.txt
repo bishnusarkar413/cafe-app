@@ -1,0 +1,12 @@
+V3.36 - Delivery Boy को सिर्फ़ Delivery charge दिखेगा (items, rate, order total नहीं)
+
+- Delivery Boy की order card में अब सिर्फ़ "🛵 Delivery charge: ₹X" (या FREE / ₹0) दिखता है.
+- Items, हर item का rate, quantity, खाने का कुल और order total Delivery Boy को नहीं दिखेंगे.
+- Admin / Master की Order Management स्क्रीन पहले जैसी है (पूरे items और total के साथ).
+- पुराने orders में delivery charge: अलग row हो तो वही, नहीं तो total में से items का जोड़ घटाकर निकलता है.
+
+नोट: यह सिर्फ़ ऐप की स्क्रीन है. Supabase से Delivery Boy का login अभी भी orders table पढ़ सकता है
+(RLS में assigned order की पूरी row दिखती है). पूरी सुरक्षा के लिए DB में delivery_orders view + RLS बदलाव
+अलग से करना होगा.
+
+Version: 0.2.4 (versionCode 15). कोई नया SQL या Edge Function deploy नहीं करना.

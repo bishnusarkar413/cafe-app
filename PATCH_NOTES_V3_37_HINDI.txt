@@ -1,0 +1,17 @@
+V3.37 - Admin का नया Menu item अब सभी customers के phone पर दिखेगा
+
+समस्या: Menu item सिर्फ़ जिस phone पर Admin ने add किया, वहीं save होता था (local storage). Customer के phone पर वह नहीं आता था.
+
+बदलाव:
+1. नई Supabase table menu_items (migration 202612240001_menu_items_shared.sql). Customer सब पढ़ सकते हैं, सिर्फ़ master/admin लिख सकते हैं.
+2. Admin के add / IN-OUT / discount-rating / photo path / delete, सब अब server पर भी जाते हैं.
+3. Customer का Home खुलने पर menu server से ताज़ा लिया जाता है. Server पर बदलाव हो तो स्क्रीन अपने-आप अपडेट होती है.
+4. Internet न हो तो device पर पिछला saved menu चलता है.
+5. पहली बार: server का menu खाली हो और Admin के phone पर items हों, तो वे server पर चढ़ा दिए जाते हैं (seed).
+
+ज़रूरी steps:
+- Supabase SQL Editor में migration 202612240001_menu_items_shared.sql चलाएँ.
+- नया APK install करें. पहले Admin/Master phone पर menu खोलें ताकि items server पर चढ़ें, फिर customer phone पर जाँचें.
+
+नोट: Photo अभी भी Supabase Storage की path/URL से आती है (फोन की local फ़ोटो अपलोड नहीं होती).
+Version: 0.2.5 (versionCode 16).

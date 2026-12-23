@@ -1,0 +1,15 @@
+V3.35 - Delivery Boy को Order का पूरा हिसाब हमेशा दिखेगा
+
+पहले: Delivery card में "ORDER BREAKUP देखें / छुपाएँ" बटन था, और items/rate उसके अंदर छिपे रहते थे.
+अब: ORDER BREAKUP हमेशा खुला दिखता है.
+
+हर Order में अब दिखेगा:
+- हर item का नाम, quantity, rate (₹ प्रति नग) और उसका कुल
+- खाने का कुल (Food total)
+- 🛵 Delivery charge (₹ में, या FREE / ₹0)
+- 💰 Order total
+
+पुराने orders (जिनमें delivery charge अलग row में नहीं था) के लिए delivery charge अपने-आप total में से निकाला जाता है.
+
+बदली फ़ाइल: MainActivity.kt (breakupText, buildDeliveryCard)
+Version: 0.2.3 (versionCode 14). कोई नया SQL या Edge Function deploy नहीं करना.

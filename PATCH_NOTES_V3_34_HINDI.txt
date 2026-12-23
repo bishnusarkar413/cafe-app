@@ -1,0 +1,19 @@
+V3.34 - Master / Admin / Delivery Boy का बार-बार Logout ठीक (परमानेंट)
+
+कारण:
+- Supabase का refresh token हर बार refresh पर बदलता है, और पुराना token एक बार ही चलता है.
+- ऐप और GPS service दोनों अलग-अलग refresh कर रहे थे. दोनों एक साथ पुराना token चलाते तो Supabase
+  उसे "reuse" मानकर पूरा session revoke कर देता था. नतीजा: थोड़ी देर में Logout.
+- ऐप बंद/kill होने पर session वापस नहीं पढ़ा जाता था, इसलिए फिर से Login माँगता था.
+
+बदलाव:
+1. नई फ़ाइल SessionManager.kt: token refresh अब एक ही जगह, एक lock के अंदर होता है. ऐप और GPS service दोनों इसी को use करते हैं.
+2. Token की expiry से 5 मिनट पहले ही refresh होता है (पहले सिर्फ 401 आने पर).
+3. Network/server की temporary गड़बड़ी पर session को खत्म नहीं माना जाता. सिर्फ refresh token गलत/revoke होने (HTTP 4xx) पर login माँगा जाता है.
+4. ऐप दोबारा खोलने पर Staff entry से पिछला session अपने-आप चालू होता है. Account block/inactive हो तो session हटता है और login दिखता है.
+5. Staff login पर role और नाम भी सेव होते हैं.
+
+Deploy/Check:
+- इसके लिए कोई नया SQL या function deploy ज़रूरी नहीं.
+- Supabase Dashboard > Authentication में JWT expiry (default 3600 sec) और refresh token reuse सेटिंग एक बार देख लें.
+- Version: 0.2.2 (versionCode 13). नया APK बनाकर install करें.

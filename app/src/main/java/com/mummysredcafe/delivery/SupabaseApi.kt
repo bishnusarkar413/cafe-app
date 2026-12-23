@@ -13,18 +13,16 @@ object SupabaseApi {
     private val base: String get() = BuildConfig.SUPABASE_URL.trimEnd('/')
     private val apiKey: String get() = BuildConfig.SUPABASE_PUBLISHABLE_KEY
 
-    /** V3.29: expired access token (1 ghante baad) par 401 aaye to ek baar refresh karke request dobara bhejta hai. */
-    @Volatile var tokenRefresher: (() -> String?)? = null
-    @Volatile private var refreshing = false
+    /** V3.34: 401 par ye (fail hua token) de kar naya usable token mangta hai. SessionManager lock ke andar refresh karta hai. */
+    @Volatile var tokenRefresher: ((String?) -> String?)? = null
 
     private fun call(method: String, path: String, token: String? = null, body: JSONObject? = null, prefer: String? = null): String {
         try { return callOnce(method, path, token, body, prefer) }
         catch (e: IllegalStateException) {
             val m = e.message ?: ""
-            val expired = token != null && !refreshing && (m.startsWith("HTTP 401") || m.contains("JWT expired", true))
+            val expired = token != null && (m.startsWith("HTTP 401") || m.contains("JWT expired", true))
             if (!expired) throw e
-            refreshing = true
-            val fresh = try { tokenRefresher?.invoke() } finally { refreshing = false }
+            val fresh = tokenRefresher?.invoke(token)
             if (fresh.isNullOrBlank()) throw e
             return callOnce(method, path, fresh, body, prefer)
         }
@@ -158,6 +156,15 @@ object SupabaseApi {
         JSONObject(call("POST", "/functions/v1/complete-delivery", token, JSONObject().put("action", "complete").put("order_id", orderId).put("photo_base64", photoBase64)))
     fun deliveryProofUrl(token: String, orderId: String): JSONObject =
         JSONObject(call("POST", "/functions/v1/complete-delivery", token, JSONObject().put("action", "proof_url").put("order_id", orderId)))
+    /** V3.37: Menu server se (public read, login zaroori nahi). */
+    fun publicMenu(): JSONArray = JSONArray(call("GET", "/rest/v1/menu_items?select=*&order=sort_order.asc,name.asc", null))
+    /** V3.37: Menu item add/update (name par upsert). Sirf master/admin (RLS). */
+    fun upsertMenuItem(token: String, body: JSONObject) {
+        call("POST", "/rest/v1/menu_items?on_conflict=name", token, body, "resolution=merge-duplicates,return=minimal")
+    }
+    fun deleteMenuItem(token: String, name: String) {
+        call("DELETE", "/rest/v1/menu_items?name=eq." + URLEncoder.encode(name, "UTF-8").replace("+", "%20"), token)
+    }
     fun publicSettings(): JSONObject = customerFunction(JSONObject().put("action", "public_settings"))
     fun trackCustomerOrder(token: String): JSONObject = customerFunction(JSONObject().put("action", "track").put("tracking_token", token))
     fun deleteMyData(token: String): JSONObject = customerFunction(JSONObject().put("action", "delete_my_data").put("tracking_token", token))
