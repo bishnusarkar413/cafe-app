@@ -35,10 +35,10 @@ android {
         buildConfigField("String", "SUPABASE_URL", quotedBuildConfig(localProps.getProperty("SUPABASE_URL", "")))
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", quotedBuildConfig(localProps.getProperty("SUPABASE_PUBLISHABLE_KEY", "")))
         // Separate read-only image source project; core orders/auth stay on SUPABASE_URL.
-        buildConfigField("String", "SUPABASE_IMAGE_URL", quotedBuildConfig(localProps.getProperty("SUPABASE_IMAGE_URL", "")))
+        buildConfigField("String", "SUPABASE_IMAGE_URL", quotedBuildConfig(localProps.getProperty("SUPABASE_IMAGE_URL", localProps.getProperty("SUPABASE_URL", ""))))
         buildConfigField("String", "SUPABASE_IMAGE_PUBLISHABLE_KEY", quotedBuildConfig(localProps.getProperty("SUPABASE_IMAGE_PUBLISHABLE_KEY", "")))
         buildConfigField("String", "PRIVACY_POLICY_URL", quotedBuildConfig(localProps.getProperty("PRIVACY_POLICY_URL", "")))
-        buildConfigField("String", "SUPABASE_IMAGE_BUCKET", quotedBuildConfig(localProps.getProperty("SUPABASE_IMAGE_BUCKET", "food-images")))
+        buildConfigField("String", "SUPABASE_IMAGE_BUCKET", quotedBuildConfig(localProps.getProperty("SUPABASE_IMAGE_BUCKET", "menu-images")))
     }
     signingConfigs {
         create("release") {
