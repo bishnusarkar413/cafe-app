@@ -2029,14 +2029,21 @@ class MainActivity : Activity() {
         content.addView(button("ADD MENU ITEM", gold, Color.BLACK) { addFoodDialog() })
         content.addView(button("BACK TO DASHBOARD", navy) { if (staffRole == "master") showMasterDashboard() else showAdminDashboard() })
         foods.forEach { food ->
-            val row = horizontal().apply { setPadding(0, dp(8), 0, dp(8)) }
-            row.addView(text("${food.name}\n₹${food.price} • ${if (food.available) "In stock" else "Out of stock"}", 14f, Color.WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(button("PHOTO", Color.rgb(37, 100, 145)) { editFoodPhotoDialog(food) }, LinearLayout.LayoutParams(dp(78), -2))
-            row.addView(button(if (food.available) "OUT" else "IN", if (food.available) Color.rgb(210,65,70) else Color.rgb(30,135,82)) { food.available = !food.available; pushMenuItem(food); saveFoods(); showAdminPanel() }, LinearLayout.LayoutParams(dp(68), -2))
+            val box = android.widget.FrameLayout(this)
+            val photo = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = if (food.available) 1f else 0.35f }
+            box.addView(photo, android.widget.FrameLayout.LayoutParams(-1, -1))
+            if (food.imagePath.isNotBlank()) loadFoodPhoto(photo, food.imagePath)
+            box.addView(button(if (food.available) "STOCK OUT" else "वापस STOCK में", if (food.available) Color.rgb(210, 65, 70) else Color.rgb(30, 135, 82)) {
+                food.available = !food.available; pushMenuItem(food); saveFoods(); showAdminPanel()
+            }, android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(8), dp(8)) })
+            content.addView(box, LinearLayout.LayoutParams(-1, dp(180)).apply { setMargins(0, dp(14), 0, dp(6)) })
+            content.addView(text("${food.name}\n₹${food.price} • ${if (food.available) "In stock" else "Out of stock"}", 15f, Color.WHITE, true))
+            val row = horizontal()
+            row.addView(button("PHOTO", Color.rgb(37, 100, 145)) { editFoodPhotoDialog(food) }, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(button("DELETE", Color.rgb(120, 35, 48)) {
                 AlertDialog.Builder(this).setTitle(tr("Delete product?")).setMessage(tr(food.name))
                     .setNegativeButton(tr("Cancel"), null).setPositiveButton(tr("Delete")) { _, _ -> foods.remove(food); deleteMenuFromServer(food.name); saveFoods(); showAdminPanel() }.show()
-            }, LinearLayout.LayoutParams(dp(82), -2))
+            }, LinearLayout.LayoutParams(0, -2, 1f))
             content.addView(row)
             content.addView(button("🏷 ${tr("DISCOUNT / RATING")}: ${food.discountPercent}% • ⭐ ${food.rating}", Color.rgb(60, 70, 110)) { editOfferDialog(food) })
         }
