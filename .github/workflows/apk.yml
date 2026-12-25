@@ -15,8 +15,18 @@ jobs:
       - run: printf "%s" "$LP" > local.properties
         env:
           LP: ${{ secrets.LOCAL_PROPERTIES }}
-      - run: gradle assembleDebug
+      - env:
+          KS: ${{ secrets.KEYSTORE_B64 }}
+          PW: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KS" | base64 -d > release.jks
+          echo >> local.properties
+          echo "RELEASE_STORE_FILE=release.jks" >> local.properties
+          echo "RELEASE_STORE_PASSWORD=$PW" >> local.properties
+          echo "RELEASE_KEY_ALIAS=cafe" >> local.properties
+          echo "RELEASE_KEY_PASSWORD=$PW" >> local.properties
+      - run: gradle assembleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: cafe-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/release/*.apk
