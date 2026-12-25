@@ -1866,6 +1866,12 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == 7431) {
+            super.onActivityResult(requestCode, resultCode, data)
+            val picked = data?.data
+            if (resultCode == RESULT_OK && picked != null) uploadFoodPhoto(picked)
+            return
+        }
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != reqProof) return
         val f = proofFile; val oid = proofOrderId
@@ -2039,7 +2045,7 @@ class MainActivity : Activity() {
             content.addView(box, LinearLayout.LayoutParams(-1, dp(180)).apply { setMargins(0, dp(14), 0, dp(6)) })
             content.addView(text("${food.name}\n₹${food.price} • ${if (food.available) "In stock" else "Out of stock"}", 15f, Color.WHITE, true))
             val row = horizontal()
-            row.addView(button("PHOTO", Color.rgb(37, 100, 145)) { editFoodPhotoDialog(food) }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(button("PHOTO", Color.rgb(37, 100, 145)) { pickFoodPhoto(food) }, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(button("DELETE", Color.rgb(120, 35, 48)) {
                 AlertDialog.Builder(this).setTitle(tr("Delete product?")).setMessage(tr(food.name))
                     .setNegativeButton(tr("Cancel"), null).setPositiveButton(tr("Delete")) { _, _ -> foods.remove(food); deleteMenuFromServer(food.name); saveFoods(); showAdminPanel() }.show()
@@ -2064,6 +2070,63 @@ class MainActivity : Activity() {
                     saveFoods(); showAdminPanel()
                 }
             }.show()
+    }
+
+    private var photoFoodName = ""
+
+    private fun pickFoodPhoto(food: Food) {
+        if (demoMode || staffRole != "master" || staffToken.isBlank()) {
+            editFoodPhotoDialog(food)
+            return
+        }
+        AlertDialog.Builder(this).setTitle(food.name)
+            .setPositiveButton("Gallery") { _, _ ->
+                photoFoodName = food.name
+                startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), 7431)
+            }
+            .setNeutralButton("URL / Path") { _, _ -> editFoodPhotoDialog(food) }
+            .show()
+    }
+
+    private fun uploadFoodPhoto(uri: android.net.Uri) {
+        val name = photoFoodName
+        val token = staffToken
+        Toast.makeText(this, "Photo upload ho rahi hai...", Toast.LENGTH_SHORT).show()
+        io.execute {
+            try {
+                val type = contentResolver.getType(uri) ?: "image/jpeg"
+                val bytes = contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+                if (bytes.size > 5 * 1024 * 1024) throw IllegalStateException("Photo 5 MB se badi hai")
+                val ext = if (type == "image/png") "png" else if (type == "image/webp") "webp" else "jpg"
+                val file = "menu/${System.currentTimeMillis()}.$ext"
+                val base = BuildConfig.SUPABASE_URL.trimEnd('/')
+                val c = java.net.URL("$base/storage/v1/object/menu-images/$file")
+                    .openConnection() as java.net.HttpURLConnection
+                c.requestMethod = "POST"
+                c.doOutput = true
+                c.connectTimeout = 20000
+                c.readTimeout = 60000
+                c.setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                c.setRequestProperty("Authorization", "Bearer $token")
+                c.setRequestProperty("Content-Type", type)
+                c.outputStream.use { it.write(bytes) }
+                val code = c.responseCode
+                if (code !in 200..299) throw IllegalStateException("Server error $code")
+                val url = "$base/storage/v1/object/public/menu-images/$file"
+                runOnUiThread {
+                    val i = foods.indexOfFirst { it.name == name }
+                    if (i >= 0) {
+                        foods[i] = foods[i].copy(imagePath = url)
+                        pushMenuItem(foods[i])
+                        saveFoods()
+                        showAdminPanel()
+                        Toast.makeText(this, "Photo lag gayi", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "Upload fail: ${e.message}", Toast.LENGTH_LONG).show() }
+            }
+        }
     }
 
     private fun editFoodPhotoDialog(food: Food) {
