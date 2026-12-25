@@ -554,14 +554,74 @@ class MainActivity : Activity() {
         return box
     }
 
+    private fun saveOrderHistory(token: String, address: String) {
+        val items = JSONArray()
+        cart.groupBy { it.name to it.category }.values.forEach { g ->
+            val f = g.first()
+            items.put(JSONObject().put("name", f.name).put("image", f.imagePath).put("price", f.finalPrice).put("qty", g.size))
+        }
+        val order = JSONObject().put("token", token).put("address", address).put("time", System.currentTimeMillis())
+            .put("fee", deliveryFee).put("total", cart.sumOf { it.finalPrice } + deliveryFee).put("items", items)
+        val old = JSONArray(prefs.getString("order_history", "[]"))
+        val all = JSONArray().put(order)
+        for (i in 0 until minOf(old.length(), 19)) all.put(old.getJSONObject(i))
+        prefs.edit().putString("order_history", all.toString()).apply()
+    }
+
+    private fun addOrderHistory(content: LinearLayout) {
+        val all = JSONArray(prefs.getString("order_history", "[]"))
+        if (all.length() == 0) return
+        content.addView(text("मेरे पुराने ऑर्डर", 20f, Color.WHITE, true).apply { setPadding(0, dp(18), 0, dp(10)) })
+        for (i in 0 until all.length()) {
+            val o = all.getJSONObject(i)
+            val card = vertical().apply { background = rounded(cardNavy, Color.rgb(74, 61, 43), 18); setPadding(dp(14), dp(12), dp(14), dp(12)) }
+            val date = java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.getDefault()).format(java.util.Date(o.getLong("time")))
+            card.addView(text("✔ Order Placed • $date", 14f, Color.rgb(90, 220, 140), true))
+            val items = o.getJSONArray("items")
+            for (j in 0 until items.length()) {
+                val it = items.getJSONObject(j)
+                val row = horizontal().apply { setPadding(0, dp(10), 0, 0) }
+                val photo = ImageView(this)
+                loadFoodPhoto(photo, it.getString("image"))
+                row.addView(photo, LinearLayout.LayoutParams(dp(72), dp(72)))
+                row.addView(text("${it.getString("name")}\n₹${it.getInt("price")} × ${it.getInt("qty")}", 15f, Color.WHITE, true).apply { setPadding(dp(12), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+                card.addView(row)
+            }
+            card.addView(text("Delivery: ₹${o.getInt("fee")}    TOTAL: ₹${o.getInt("total")}", 16f, gold, true).apply { setPadding(0, dp(10), 0, dp(4)) })
+            card.addView(text("📍 ${o.getString("address")}", 13f, muted))
+            card.addView(button("TRACK ORDER", Color.rgb(31, 105, 150)) { trackCustomerOrder(o.getString("token")) })
+            content.addView(card, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(12)) })
+        }
+    }
+
     private fun showOrders() {
-        val root = secondaryScreen("My Order", if (cart.isEmpty()) "Your cart is empty. Go to Home and tap ORDER NOW." else cart.mapIndexed { i, f -> "${i + 1}. ${f.name} — ₹${f.finalPrice}" + (if (f.discountPercent in 1..90) "  (${f.discountPercent}% OFF)" else "") }.joinToString("\n\n"), "My Order")
+        val root = secondaryScreen("My Order", if (cart.isEmpty()) "Your cart is empty. Go to Home and tap ORDER NOW." else "", "My Order")
         val content = (root.getChildAt(0) as ScrollView).getChildAt(0) as LinearLayout
+        cart.groupBy { it.name to it.category }.values.forEach { group ->
+            val f = group.first()
+            val qty = group.size
+            val line = "${f.name} — ₹${f.finalPrice}"
+            val card = vertical().apply { background = rounded(cardNavy, Color.rgb(74, 61, 43), 18); setPadding(dp(14), dp(12), dp(14), dp(12)) }
+            card.addView(text(f.name, 17f, Color.WHITE, true))
+            card.addView(text("₹${f.finalPrice} × $qty = ₹${f.finalPrice * qty}", 15f, gold, true))
+            val row = horizontal()
+            row.addView(button("−", Color.rgb(63, 58, 42), Color.WHITE) {
+                if (qty > 1) { cart.removeAt(cart.indexOfLast { it.name == f.name && it.category == f.category }); orders.remove(line); showOrders() }
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(text("$qty", 18f, Color.WHITE, true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(button("+", gold, Color.BLACK) { cart.add(f); orders.add(line); showOrders() }, LinearLayout.LayoutParams(0, -2, 1f))
+            card.addView(row)
+            card.addView(button("REMOVE", Color.rgb(170, 48, 55)) {
+                cart.removeAll { it.name == f.name && it.category == f.category }; orders.removeAll { it == line }; showOrders()
+            })
+            content.addView(card, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(12)) })
+        }
         if (cart.isNotEmpty()) {
             content.addView(billSummary())
             content.addView(button("REMOVE ALL ITEMS", Color.rgb(170, 48, 55)) { cart.clear(); orders.clear(); showOrders() })
             content.addView(button("PROCEED TO CHECKOUT", purple) { showCustomerCheckout() })
         }
+        addOrderHistory(content)
         val savedToken = prefs.getString("last_customer_tracking_token", null)
         if (!savedToken.isNullOrBlank()) content.addView(button("TRACK LAST ORDER", Color.rgb(31, 105, 150)) { trackCustomerOrder(savedToken) })
         setContentView(root)
@@ -812,6 +872,7 @@ class MainActivity : Activity() {
                 val result = SupabaseApi.customerOrder(payload)
                 val tracking = result.getString("tracking_token")
                 prefs.edit().putString("last_customer_tracking_token", tracking).apply()
+                saveOrderHistory(tracking, addr)
                 cart.clear(); orders.clear()
                 runOnUiThread {
                     showPayment(tracking)
