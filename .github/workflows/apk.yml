@@ -12,6 +12,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.11.1
+      - run: printf "%s" "$LP" > local.properties
+        env:
+          LP: ${{ secrets.LOCAL_PROPERTIES }}
       - run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
