@@ -612,11 +612,40 @@ class MainActivity : Activity() {
         root.addView(frame, 0, LinearLayout.LayoutParams(-1, 0, 1f))
     }
 
+    private fun syncOrderHistory(screen: View) {
+        val all = JSONArray(prefs.getString("order_history", "[]"))
+        val tokens = (0 until all.length()).map { all.getJSONObject(it).optString("token") }
+        if (tokens.isEmpty()) return
+        io.execute {
+            val gone = HashSet<String>()
+            for (t in tokens) {
+                try { SupabaseApi.trackCustomerOrder(t) } catch (e: Exception) {
+                    if (e.message?.contains("Order not found for this tracking code") == true) gone.add(t)
+                }
+            }
+            if (gone.isEmpty()) return@execute
+            runOnUiThread {
+                val now = JSONArray(prefs.getString("order_history", "[]"))
+                val keep = JSONArray()
+                for (i in 0 until now.length()) {
+                    val o = now.getJSONObject(i)
+                    if (o.optString("token") !in gone) keep.put(o)
+                }
+                val edit = prefs.edit().putString("order_history", keep.toString())
+                val last = prefs.getString("last_customer_tracking_token", null)
+                if (last != null && last in gone) edit.remove("last_customer_tracking_token")
+                edit.apply()
+                if (screen.isAttachedToWindow) showMyOrders()
+            }
+        }
+    }
+
     private fun showMyOrders() {
         val empty = prefs.getString("order_history", "[]") == "[]"
         val root = secondaryScreen("My Orders", if (empty) "अभी कोई ऑर्डर नहीं है।" else "", "Account")
         addOrderHistory((root.getChildAt(0) as ScrollView).getChildAt(0) as LinearLayout)
         setContentView(root)
+        syncOrderHistory(root)
     }
 
     private fun secondaryScreen(title: String, body: String, active: String): LinearLayout {
