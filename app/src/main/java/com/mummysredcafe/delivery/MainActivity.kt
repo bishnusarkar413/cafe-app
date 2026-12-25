@@ -1577,7 +1577,7 @@ class MainActivity : Activity() {
                         listOf(true to "✅ Payment मिला", false to "❌ नहीं मिला").forEach { (ok, label) ->
                             card.addView(button(label, if (ok) Color.rgb(30, 135, 82) else Color.rgb(170, 48, 55)) {
                                 AlertDialog.Builder(this).setTitle(tr(label))
-                                    .setMessage("अपने bank/UPI app में ₹${order.optString("total_amount")} और UTR $utr मिलाकर पक्का करें।")
+                                    .setMessage("अपने bank/UPI app में ₹${order.optString("total_amount")} और UTR ${order.optString("payment_utr")} मिलाकर पक्का करें।")
                                     .setPositiveButton(tr("OK")) { _, _ ->
                                         io.execute { try { SupabaseApi.confirmPayment(staffToken, id, ok); runOnUiThread { showLiveOrders() } }
                                             catch (e: Exception) { runOnUiThread { Toast.makeText(this, tr(e.message), Toast.LENGTH_LONG).show() } } }
