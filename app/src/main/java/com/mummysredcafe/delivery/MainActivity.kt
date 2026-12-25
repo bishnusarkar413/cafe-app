@@ -814,10 +814,7 @@ class MainActivity : Activity() {
                 prefs.edit().putString("last_customer_tracking_token", tracking).apply()
                 cart.clear(); orders.clear()
                 runOnUiThread {
-                    AlertDialog.Builder(this).setTitle(tr("Order placed successfully"))
-                        .setMessage(tr("Order ID: ${result.optString("order_id")}\nआपका tracking code सुरक्षित रखें।"))
-                        .setPositiveButton(tr("TRACK ORDER")) { _, _ -> trackCustomerOrder(tracking) }.setNegativeButton(tr("OK"), null).show()
-                    showCustomerHome()
+                    showPayment(tracking)
                 }
             } catch (e: Exception) { runOnUiThread { placing = false; Toast.makeText(this, tr(e.message ?: "Order failed"), Toast.LENGTH_LONG).show() } } }
         })
@@ -881,6 +878,7 @@ class MainActivity : Activity() {
         })
         actions.addView(button("🔒 PRIVACY POLICY", Color.rgb(40, 52, 64)) { openPrivacyPolicy() })
         actions.addView(button("🗑 मेरा डेटा हटाएं", Color.rgb(120, 40, 40)) { confirmDeleteMyData() })
+        actions.addView(button("💳 PAYMENT", gold, Color.BLACK) { customerTrackingToken = null; gpsHandler.removeCallbacks(customerTrackingRefresh); showPayment(token) })
         actions.addView(button("BACK TO HOME", navy) { customerTrackingToken = null; gpsHandler.removeCallbacks(customerTrackingRefresh); showCustomerHome() })
         root.addView(actions)
         root.addView(bottomBar("Track"))
@@ -897,7 +895,7 @@ class MainActivity : Activity() {
             val statusText = when (status) {
                 "placed" -> "ऑर्डर प्राप्त हुआ"
                 "accepted" -> "ऑर्डर स्वीकार हो गया"
-                "preparing" -> "आपका ऑर्डर तैयार हो रहा है"
+                "preparing" -> "📦 आपका ऑर्डर पैक हो रहा है"
                 "ready_for_pickup" -> "ऑर्डर पिकअप के लिए तैयार है"
                 "picked_up", "out_for_delivery" -> "🛵 डिलीवरी बॉय ऑर्डर लेकर निकल चुका है"
                 "delivered" -> "✅ ऑर्डर पहुँच गया"
@@ -1151,11 +1149,13 @@ class MainActivity : Activity() {
     private fun dashboardContent(root: LinearLayout): LinearLayout = root.tag as LinearLayout
 
     private fun showMasterDashboard() {
+        startOrderAlerts()
         gpsHandler.removeCallbacks(gpsRefreshTask)
         val root = staffScreen("MASTER DASHBOARD", "पूर्ण नियंत्रण")
         val c = dashboardContent(root)
         c.addView(button("👥 STAFF MANAGEMENT", gold, Color.BLACK) { showStaffManagement() })
         c.addView(button("📦 ORDER MANAGEMENT", purple) { showLiveOrders() })
+        c.addView(button("💵 CASH ON DELIVERY सेटिंग", Color.rgb(39, 112, 91)) { showCodSetting() })
         c.addView(button("📍 LIVE DELIVERY GPS", Color.rgb(31, 105, 150)) { showLiveLocations() })
         c.addView(button("🍔 MENU & STOCK", navy) { showAdminPanel() })
         c.addView(button("⚙️ CAFE SETTINGS — AUTO SYNC", Color.rgb(39, 112, 91)) { showCafeSettings() })
@@ -1215,10 +1215,12 @@ class MainActivity : Activity() {
     }
 
     private fun showAdminDashboard() {
+        startOrderAlerts()
         gpsHandler.removeCallbacks(gpsRefreshTask)
         val root = staffScreen("ADMIN DASHBOARD", "Cafe और Orders प्रबंधन")
         val c = dashboardContent(root)
         c.addView(button("📦 ORDER MANAGEMENT", purple) { showLiveOrders() })
+        c.addView(button("💵 CASH ON DELIVERY सेटिंग", Color.rgb(39, 112, 91)) { showCodSetting() })
         c.addView(button("📍 DELIVERY GPS", Color.rgb(31, 105, 150)) { showLiveLocations() })
         c.addView(button("🍔 MENU & STOCK", gold, Color.BLACK) { showAdminPanel() })
         c.addView(button("🔐 CHANGE PASSWORD (Delivery Boy / मेरा)", purple) { choosePasswordTarget() })
@@ -1228,6 +1230,7 @@ class MainActivity : Activity() {
     }
 
     private fun showDeliveryDashboard() {
+        startOrderAlerts()
         val root = staffScreen("DELIVERY DASHBOARD", "आपके Assigned Orders")
         val c = dashboardContent(root)
         c.addView(text("GPS sharing केवल Out for Delivery वाले assigned order के लिए शुरू करें।", 13f, muted))
@@ -1259,7 +1262,99 @@ class MainActivity : Activity() {
         if (requestCode == 713 && grantResults.none { it == PackageManager.PERMISSION_GRANTED }) Toast.makeText(this, tr("Order place करने के लिए Location permission जरूरी है"), Toast.LENGTH_LONG).show()
     }
 
+    /** Customer payment screen: QR, UPI app aur UTR jama karna. */
+    private fun showPayment(tracking: String) {
+        val box = vertical().apply { setPadding(dp(18), dp(24), dp(18), dp(24)); setBackgroundColor(Color.rgb(4, 8, 11)) }
+        box.addView(text("24 MEMORY RECORD CAFE", 18f, gold, true))
+        val status = text("Payment की जानकारी लोड हो रही है…", 18f, Color.WHITE, true)
+        box.addView(status)
+        val body = vertical()
+        box.addView(body)
+        box.addView(button("🔄 REFRESH", Color.rgb(31, 105, 150)) { showPayment(tracking) })
+        box.addView(button("TRACK ORDER", navy) { trackCustomerOrder(tracking) })
+        setContentView(ScrollView(this).apply { setBackgroundColor(Color.rgb(4, 8, 11)); addView(box) })
+        io.execute { try {
+            val info = SupabaseApi.paymentInfo(tracking)
+            runOnUiThread { renderPayment(tracking, info, status, body) }
+        } catch (e: Exception) { runOnUiThread { status.text = "Payment जानकारी नहीं मिली: ${e.message}" } } }
+    }
+
+    private fun renderPayment(tracking: String, info: JSONObject, status: TextView, body: LinearLayout) {
+        val amount = info.optString("amount")
+        val pay = if (info.isNull("payment_status")) "" else info.optString("payment_status")
+        if (info.optString("status") == "cancelled") { status.text = "यह ऑर्डर रद्द है। Payment न करें।"; return }
+        if (pay == "paid") { status.text = "✅ ₹$amount मिल गया। आपका ऑर्डर confirm है।"; return }
+        if (pay.isEmpty()) { status.text = "इस ऑर्डर पर online payment नहीं है।"; return }
+        if (pay == "cod") { status.text = "✅ Cash on Delivery चुना गया। Delivery पर ₹$amount दें।"; return }
+        if (info.optBoolean("cod_enabled") && pay != "submitted" && info.optString("status") == "placed") {
+            body.addView(button("💵 Cash on Delivery — OK (₹$amount)", gold, Color.BLACK) {
+                AlertDialog.Builder(this).setTitle("Cash on Delivery")
+                    .setMessage("Delivery पर ₹$amount cash देंगे?")
+                    .setPositiveButton("OK") { _, _ ->
+                        io.execute { try { SupabaseApi.chooseCod(tracking); runOnUiThread { showPayment(tracking) } }
+                            catch (e: Exception) { runOnUiThread { Toast.makeText(this, e.message, Toast.LENGTH_LONG).show() } } }
+                    }.setNegativeButton("CANCEL", null).show()
+            })
+        }
+        status.text = when (pay) {
+            "submitted" -> "₹$amount • ⏳ Admin payment जाँच रहा है।\nUTR: ${info.optString("utr")}"
+            "rejected" -> "₹$amount • ❌ Payment नहीं मिला। सही UTR डालें या cafe से बात करें।"
+            else -> "ऑर्डर की रकम: ₹$amount\nPayment के बाद ही ऑर्डर confirm होगा।"
+        }
+        val upi = if (info.isNull("upi_id")) "" else info.optString("upi_id")
+        if (upi.isBlank()) { body.addView(text("Cafe की UPI ID अभी set नहीं है।", 15f, Color.WHITE)); return }
+        val link = android.net.Uri.Builder().scheme("upi").authority("pay")
+            .appendQueryParameter("pa", upi).appendQueryParameter("pn", info.optString("payee_name"))
+            .appendQueryParameter("am", amount).appendQueryParameter("cu", "INR")
+            .appendQueryParameter("tn", "Cafe order").build()
+        if (pay != "submitted") {
+            val size = 600
+            val bits = com.google.zxing.qrcode.QRCodeWriter().encode(link.toString(), com.google.zxing.BarcodeFormat.QR_CODE, size, size)
+            val pixels = IntArray(size * size) { if (bits.get(it % size, it / size)) Color.BLACK else Color.WHITE }
+            val qr = android.graphics.Bitmap.createBitmap(pixels, size, size, android.graphics.Bitmap.Config.ARGB_8888)
+            body.addView(android.widget.ImageView(this).apply { setImageBitmap(qr); adjustViewBounds = true }, LinearLayout.LayoutParams(-1, dp(280)))
+            body.addView(text("UPI ID: $upi", 15f, Color.WHITE))
+            body.addView(button("UPI ऐप से PAY ₹$amount", Color.rgb(20, 130, 80)) {
+                try { startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, link), "UPI app चुनें")) }
+                catch (_: Exception) { Toast.makeText(this, "UPI app नहीं मिला", Toast.LENGTH_LONG).show() }
+            })
+        }
+        val utr = EditText(this).apply { hint = "12 अंक का UTR number"; inputType = InputType.TYPE_CLASS_NUMBER; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY) }
+        body.addView(utr)
+        body.addView(button("UTR जमा करें", gold, Color.BLACK) {
+            val value = utr.text.toString().trim()
+            if (value.length != 12) { Toast.makeText(this, "UTR 12 अंक का होता है", Toast.LENGTH_LONG).show(); return@button }
+            io.execute { try { SupabaseApi.submitUtr(tracking, value); runOnUiThread { showPayment(tracking) } }
+                catch (e: Exception) { runOnUiThread { Toast.makeText(this, e.message, Toast.LENGTH_LONG).show() } } }
+        })
+    }
+
+    private fun showCodSetting() {
+        fun run(value: Boolean?) {
+            io.execute { try {
+                val on = SupabaseApi.codSetting(staffToken, value)
+                runOnUiThread {
+                    AlertDialog.Builder(this).setTitle("Cash on Delivery")
+                        .setMessage(if (on) "अभी: ✅ चालू (ON)" else "अभी: ⛔ बंद (OFF)")
+                        .setPositiveButton("ON करें") { _, _ -> run(true) }
+                        .setNegativeButton("OFF करें") { _, _ -> run(false) }
+                        .setNeutralButton("CLOSE", null).show()
+                }
+            } catch (e: Exception) { runOnUiThread { Toast.makeText(this, e.message, Toast.LENGTH_LONG).show() } } }
+        }
+        run(null)
+    }
+
+    private fun startOrderAlerts() {
+        if (demoMode || staffToken.isBlank()) return
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 714)
+        }
+        OrderAlertService.start(this)
+    }
+
     private fun logoutStaff() {
+        stopService(Intent(this, OrderAlertService::class.java))
         gpsHandler.removeCallbacks(gpsRefreshTask)
         gpsHandler.removeCallbacks(orderRefreshTask)
         staffRefreshToken = ""
@@ -1471,13 +1566,32 @@ class MainActivity : Activity() {
                     if (status == "delivered" && !order.isNull("delivery_proof_path") && staffRole in listOf("master", "admin")) card.addView(button("📷 DELIVERY PHOTO देखें", Color.rgb(31, 105, 150)) {
                         io.execute { try { val u = SupabaseApi.deliveryProofUrl(staffToken, id).optString("url"); runOnUiThread { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u))) } } catch (e: Exception) { runOnUiThread { Toast.makeText(this, tr(e.message), Toast.LENGTH_LONG).show() } } }
                     })
+                    val pay = if (order.isNull("payment_status")) "" else order.optString("payment_status")
+                    val unpaid = pay.isNotEmpty() && pay != "paid" && pay != "cod"
+                    if (pay.isNotEmpty()) {
+                        val state = when (pay) { "paid" -> "✅ Payment मिल गया"; "submitted" -> "⏳ जाँच बाकी"; "rejected" -> "❌ Payment नहीं मिला"; "cod" -> "💵 Cash लेना है"; else -> "अभी payment नहीं हुआ" }
+                        val utr = if (order.isNull("payment_utr")) "-" else order.optString("payment_utr")
+                        card.addView(text("पेमेंट तरीका: ${if (pay == "cod") "Cash on Delivery" else "UPI"}\nऑर्डर की रकम: ₹${order.optString("total_amount")}\nUTR: $utr\nस्थिति: $state", 15f, gold, true))
+                    }
+                    if (!deliveryOnly && pay == "submitted" && status == "placed" && staffRole in listOf("master", "admin")) {
+                        listOf(true to "✅ Payment मिला", false to "❌ नहीं मिला").forEach { (ok, label) ->
+                            card.addView(button(label, if (ok) Color.rgb(30, 135, 82) else Color.rgb(170, 48, 55)) {
+                                AlertDialog.Builder(this).setTitle(tr(label))
+                                    .setMessage("अपने bank/UPI app में ₹${order.optString("total_amount")} और UTR $utr मिलाकर पक्का करें।")
+                                    .setPositiveButton(tr("OK")) { _, _ ->
+                                        io.execute { try { SupabaseApi.confirmPayment(staffToken, id, ok); runOnUiThread { showLiveOrders() } }
+                                            catch (e: Exception) { runOnUiThread { Toast.makeText(this, tr(e.message), Toast.LENGTH_LONG).show() } } }
+                                    }.setNegativeButton(tr("CANCEL"), null).show()
+                            })
+                        }
+                    }
                     if (!deliveryOnly && staffRole in listOf("master", "admin")) card.addView(button("ASSIGN DELIVERY BOY", Color.rgb(31, 105, 150)) { assignOrder(id) })
                     if (!deliveryOnly && staffRole == "master") {
                         if (status != "delivered" && status != "cancelled") card.addView(button("❌ CANCEL ORDER", Color.rgb(200, 110, 30)) { confirmManageOrder("cancel", id) })
                         card.addView(button("🗑 DELETE ORDER (हमेशा के लिए)", Color.rgb(170, 48, 55)) { confirmManageOrder("delete", id) })
                     }
                     val next = when (status) { "placed" -> "accepted"; "accepted" -> "preparing"; "preparing" -> "ready_for_pickup"; "ready_for_pickup" -> "picked_up"; "picked_up" -> "out_for_delivery"; "out_for_delivery" -> "delivered"; else -> "" }
-                    if (next.isNotBlank() && (staffRole != "delivery_boy" || order.optString("assigned_delivery_user_id") == staffUserId)) card.addView(button("UPDATE → $next", gold, Color.BLACK) {
+                    if (!unpaid && next.isNotBlank() && (staffRole != "delivery_boy" || order.optString("assigned_delivery_user_id") == staffUserId)) card.addView(button(if (next == "preparing") "📦 PACKING शुरू करें" else "UPDATE → $next", gold, Color.BLACK) {
                         io.execute { try { SupabaseApi.updateOrder(id, staffToken, JSONObject().put("status", next)); runOnUiThread {
                             if (next == "out_for_delivery" && staffRole == "delivery_boy") startDeliveryGps(id)
                             if (next == "delivered" && staffRole == "delivery_boy") stopService(Intent(this, StaffLocationService::class.java))
@@ -1539,6 +1653,8 @@ class MainActivity : Activity() {
         val id = order.optString("id"); val status = order.optString("status", "placed")
         val card = vertical().apply { background = rounded(cardNavy, Color.rgb(70, 75, 92), 14); setPadding(dp(12), dp(12), dp(12), dp(12)) }
         card.addView(text("ORDER #${id.take(8).uppercase()}  •  ${status.replace('_', ' ').uppercase()}", 15f, gold, true))
+        if (order.optString("payment_status") == "cod") card.addView(text("💵 CASH लेना है: ₹${order.optString("total_amount")}", 17f, gold, true))
+        if (order.optString("payment_status") == "paid") card.addView(text("✅ Payment हो चुका है, cash न लें", 15f, Color.WHITE, true))
         // PICKUP
         card.addView(text("📍 PICKUP — यहाँ से Order उठाना है", 14f, gold, true).apply { setPadding(0, dp(10), 0, 0) })
         card.addView(text("24 MEMORY RECORD CAFE\n" + cafeAddress.ifBlank { "(Master ने Cafe का पता अभी सेट नहीं किया)" }, 14f, Color.WHITE))
@@ -1563,7 +1679,7 @@ class MainActivity : Activity() {
             card.addView(button("📸 DELIVERED — PHOTO खींचकर पूरी करें", gold, Color.BLACK) { startProofCapture(id) })
         } else {
             val next = when (status) { "placed" -> "accepted"; "accepted" -> "preparing"; "preparing" -> "ready_for_pickup"; "ready_for_pickup" -> "picked_up"; "picked_up" -> "out_for_delivery"; else -> "" }
-            if (next.isNotBlank()) card.addView(button("UPDATE → $next", gold, Color.BLACK) {
+            if (next.isNotBlank()) card.addView(button(if (next == "preparing") "📦 PACKING शुरू करें" else "UPDATE → $next", gold, Color.BLACK) {
                 io.execute { try { SupabaseApi.updateOrder(id, staffToken, JSONObject().put("status", next)); runOnUiThread {
                     if (next == "out_for_delivery") startDeliveryGps(id)
                     Toast.makeText(this, tr("Order updated"), Toast.LENGTH_SHORT).show(); showDeliveryDashboard()

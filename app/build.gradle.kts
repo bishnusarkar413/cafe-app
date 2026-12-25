@@ -20,7 +20,7 @@ android {
     kotlinOptions {
         jvmTarget = "1.8"
     }
-    compileSdk = 36
+    compileSdk = (project.findProperty("termuxSdk") as String?)?.toInt() ?: 36
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_1_8
         targetCompatibility = JavaVersion.VERSION_1_8
@@ -29,7 +29,7 @@ android {
     defaultConfig {
         applicationId = "com.mummysredcafe.delivery"
         minSdk = 24
-        targetSdk = 36
+        targetSdk = (project.findProperty("termuxSdk") as String?)?.toInt() ?: 36
         versionCode = 18
         versionName = "0.2.7"
         buildConfigField("String", "SUPABASE_URL", quotedBuildConfig(localProps.getProperty("SUPABASE_URL", "")))
@@ -59,6 +59,7 @@ android {
     }
 }
 dependencies {
+    implementation("com.google.zxing:core:3.5.3")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-ktx:1.10.0")
     implementation("androidx.appcompat:appcompat:1.7.0")

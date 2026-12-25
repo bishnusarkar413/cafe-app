@@ -109,6 +109,20 @@ object SupabaseApi {
         val rows = try { JSONArray(res) } catch (_: Exception) { JSONArray() }
         if (rows.length() == 0) throw IllegalStateException("Update नहीं हुआ: permission/RLS ने रोका या order नहीं मिला। Supabase में 202612190001_fix_order_assign.sql चलाएँ और दोबारा Login करें।")
     }
+    fun paymentInfo(tracking: String): JSONObject =
+        JSONObject(call("POST", "/rest/v1/rpc/customer_payment_info", null, JSONObject().put("p_token", tracking)))
+    fun submitUtr(tracking: String, utr: String): JSONObject =
+        JSONObject(call("POST", "/rest/v1/rpc/submit_payment_utr", null, JSONObject().put("p_token", tracking).put("p_utr", utr)))
+    fun confirmPayment(token: String, orderId: String, received: Boolean) {
+        call("POST", "/rest/v1/rpc/confirm_payment", token, JSONObject().put("p_order_id", orderId).put("p_received", received))
+    }
+    fun chooseCod(tracking: String): JSONObject =
+        JSONObject(call("POST", "/rest/v1/rpc/choose_cod", null, JSONObject().put("p_token", tracking)))
+    fun codSetting(token: String, enabled: Boolean?): Boolean {
+        val body = JSONObject()
+        if (enabled != null) body.put("p_enabled", enabled)
+        return JSONObject(call("POST", "/rest/v1/rpc/cod_setting", token, body)).getBoolean("enabled")
+    }
     fun manageStaff(token: String, payload: JSONObject): JSONObject = JSONObject(call("POST", "/functions/v1/master-manage-staff", token, payload))
     fun getCafeSettings(token: String): JSONObject = JSONObject(call("POST", "/functions/v1/manage-cafe-settings", token, JSONObject().put("action", "get")))
     fun saveCafeSettings(token: String, settings: JSONObject): JSONObject = JSONObject(call("POST", "/functions/v1/manage-cafe-settings", token, JSONObject().put("action", "save").put("settings", settings)))
