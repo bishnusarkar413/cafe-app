@@ -366,7 +366,7 @@ class MainActivity : Activity() {
     }
 
     private fun showCustomerHome() {
-        syncMenuFromServer { showCustomerHome() }
+        syncMenuFromServer { if (staffToken.isBlank()) showCustomerHome() }
         val screen = vertical().apply { setBackgroundColor(Color.rgb(4, 8, 11)) }
         val scroll = ScrollView(this).apply { isFillViewport = true }
         val content = vertical()
