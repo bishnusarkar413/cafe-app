@@ -461,21 +461,21 @@ class MainActivity : Activity() {
         catScroll.post { activeChip?.let { catScroll.scrollTo(maxOf(0, it.left - dp(16)), 0) } }
         content.addView(View(this).apply { setBackgroundColor(Color.rgb(105, 82, 31)); layoutParams = LinearLayout.LayoutParams(-1, dp(3)) })
 
-        val grid = GridLayout(this).apply { columnCount = 2; setPadding(dp(10), dp(20), dp(10), dp(90)) }
+        val grid = GridLayout(this).apply { columnCount = 1; setPadding(dp(10), dp(20), dp(10), dp(90)) }
         val visibleFoods = foods.filter { if (searchQuery.isBlank()) it.category == selectedCategory else it.name.contains(searchQuery, true) }
         visibleFoods.forEach { food ->
             val item = vertical().apply { background = rounded(cardNavy, Color.rgb(74, 61, 43), 24); clipToOutline = true }
             val picture = vertical().apply {
-                gravity = Gravity.CENTER; setBackgroundColor(when (food.category) { "COMBO" -> Color.rgb(255, 194, 30); "COFFEE" -> Color.rgb(240, 222, 200); "ICE CREAM" -> Color.rgb(255, 228, 238); "COLD DRINK" -> Color.rgb(222, 238, 252); else -> Color.rgb(248, 240, 218) }); setPadding(dp(4), dp(18), dp(4), dp(18))
+                gravity = Gravity.CENTER; setBackgroundColor(when (food.category) { "COMBO" -> Color.rgb(255, 194, 30); "COFFEE" -> Color.rgb(240, 222, 200); "ICE CREAM" -> Color.rgb(255, 228, 238); "COLD DRINK" -> Color.rgb(222, 238, 252); else -> Color.rgb(248, 240, 218) }); setPadding(dp(4), dp(8), dp(4), dp(8))
             }
             val photo = ImageView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(-1, dp(88))
-                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                layoutParams = LinearLayout.LayoutParams(-1, dp(260))
+                scaleType = ImageView.ScaleType.FIT_CENTER
                 setImageDrawable(null)
                 contentDescription = food.name
             }
             // Emoji remains as a fallback for menu rows without an image path.
-            val fallback = text(food.emoji, 43f, Color.BLACK, true).apply { gravity = Gravity.CENTER }
+            val fallback = text(food.emoji, 96f, Color.BLACK, true).apply { gravity = Gravity.CENTER }
             picture.addView(fallback)
             if (food.imagePath.isNotBlank()) {
                 picture.removeView(fallback)
@@ -483,7 +483,7 @@ class MainActivity : Activity() {
                 loadFoodPhoto(photo, food.imagePath)
             }
             picture.addView(text(when (food.category) { "COMBO" -> "SPECIAL COMBO"; "VEG" -> "FRESH VEG"; "COFFEE" -> "FRESH COFFEE"; "ICE CREAM" -> "COOL ICE CREAM"; "COLD DRINK" -> "ICE COLD DRINK"; else -> "NON-VEG" }, 10f, Color.DKGRAY, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) })
-            item.addView(picture, LinearLayout.LayoutParams(-1, dp(120)))
+            item.addView(picture, LinearLayout.LayoutParams(-1, dp(300)))
             val details = vertical().apply { setPadding(dp(11), dp(12), dp(11), dp(12)) }
             details.addView(text(food.name, 16f, Color.WHITE, true).apply { maxLines = 4 })
             val tag = text(when (food.category) { "COMBO" -> "🎁 COMBO"; "VEG" -> "🥦 VEG"; "COFFEE" -> "☕ COFFEE"; "ICE CREAM" -> "🍦 ICE CREAM"; "COLD DRINK" -> "🥤 COLD DRINK"; else -> "🔴 NON-VEG" }, 11f, if (food.category in setOf("COMBO", "COFFEE", "ICE CREAM", "COLD DRINK")) Color.WHITE else gold, true).apply {
