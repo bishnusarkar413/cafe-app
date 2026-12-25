@@ -1301,24 +1301,17 @@ class MainActivity : Activity() {
             "rejected" -> "₹$amount • ❌ Payment नहीं मिला। सही UTR डालें या cafe से बात करें।"
             else -> "ऑर्डर की रकम: ₹$amount\nPayment के बाद ही ऑर्डर confirm होगा।"
         }
-        val upi = if (info.isNull("upi_id")) "" else info.optString("upi_id")
-        if (upi.isBlank()) { body.addView(text("Cafe की UPI ID अभी set नहीं है।", 15f, Color.WHITE)); return }
-        val link = android.net.Uri.Builder().scheme("upi").authority("pay")
-            .appendQueryParameter("pa", upi).appendQueryParameter("pn", info.optString("payee_name"))
-            .appendQueryParameter("am", amount).appendQueryParameter("cu", "INR")
-            .appendQueryParameter("tn", "Cafe order").build()
+        val base = "upi://pay?pa=7797758404@okbizaxis&pn=24%20Memory%20Record%20Cafe%20&mc=5812&aid=uGICAgKCgubawSw&ver=01&mode=01&tr=BCR2DN7TTCJZJHTQ"
+        val link = android.net.Uri.parse("$base&am=$amount&cu=INR")
         if (pay != "submitted") {
             val size = 600
             val bits = com.google.zxing.qrcode.QRCodeWriter().encode(link.toString(), com.google.zxing.BarcodeFormat.QR_CODE, size, size)
             val pixels = IntArray(size * size) { if (bits.get(it % size, it / size)) Color.BLACK else Color.WHITE }
             val qr = android.graphics.Bitmap.createBitmap(pixels, size, size, android.graphics.Bitmap.Config.ARGB_8888)
             body.addView(android.widget.ImageView(this).apply { setImageBitmap(qr); adjustViewBounds = true }, LinearLayout.LayoutParams(-1, dp(280)))
-            body.addView(text("UPI ID: $upi", 15f, Color.WHITE))
-            body.addView(button("📱 नंबर कॉपी करें और PhonePe खोलें", Color.rgb(20, 130, 80)) {
-                (getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("mobile", upi.take(10)))
-                Toast.makeText(this, "To Mobile Number चुनें, नंबर paste करें, ₹$amount भेजें", Toast.LENGTH_LONG).show()
-                try { startActivity(packageManager.getLaunchIntentForPackage("com.phonepe.app")!!) }
-                catch (_: Exception) { Toast.makeText(this, "PhonePe नहीं खुला, ख़ुद खोलें", Toast.LENGTH_LONG).show() }
+            body.addView(button("Google Pay से ₹$amount Pay करें", Color.rgb(20, 130, 80)) {
+                try { startActivity(Intent(Intent.ACTION_VIEW, link).setPackage("com.google.android.apps.nbu.paisa.user")) }
+                catch (_: Exception) { Toast.makeText(this, "Google Pay नहीं खुला। QR scan करें।", Toast.LENGTH_LONG).show() }
             })
         }
         val utr = EditText(this).apply { hint = "12 अंक का UTR number"; inputType = InputType.TYPE_CLASS_NUMBER; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY) }
