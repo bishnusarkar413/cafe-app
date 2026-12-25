@@ -596,6 +596,20 @@ class MainActivity : Activity() {
             "⚙️ Settings" to { showSettings() },
             "🗑 मेरा डेटा हटाएं" to { confirmDeleteMyData() }
         ))
+        // Account background photo
+        val root = findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as LinearLayout
+        val scroll = root.getChildAt(0) as ScrollView
+        root.removeViewAt(0)
+        val frame = android.widget.FrameLayout(this)
+        frame.addView(ImageView(this).apply {
+            setImageResource(resources.getIdentifier("account_bg", "drawable", packageName))
+            scaleType = ImageView.ScaleType.CENTER_CROP
+        }, android.widget.FrameLayout.LayoutParams(-1, -1))
+        frame.addView(View(this).apply { setBackgroundColor(Color.argb(70, 0, 0, 0)) }, android.widget.FrameLayout.LayoutParams(-1, -1))
+        // चेहरा दिखे इसलिए बटन थोड़ा नीचे से शुरू होंगे
+        (scroll.getChildAt(0) as LinearLayout).addView(View(this), 3, LinearLayout.LayoutParams(-1, dp(230)))
+        frame.addView(scroll, android.widget.FrameLayout.LayoutParams(-1, -1))
+        root.addView(frame, 0, LinearLayout.LayoutParams(-1, 0, 1f))
     }
 
     private fun showMyOrders() {

@@ -30,7 +30,7 @@ android {
         applicationId = "com.mummysredcafe.delivery"
         minSdk = 24
         targetSdk = (project.findProperty("termuxSdk") as String?)?.toInt() ?: 36
-        versionCode = 22
+        versionCode = 23
         versionName = "0.2.8"
         buildConfigField("String", "SUPABASE_URL", quotedBuildConfig(localProps.getProperty("SUPABASE_URL", "")))
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", quotedBuildConfig(localProps.getProperty("SUPABASE_PUBLISHABLE_KEY", "")))
