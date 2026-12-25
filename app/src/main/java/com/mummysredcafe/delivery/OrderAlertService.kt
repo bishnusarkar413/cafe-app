@@ -24,9 +24,11 @@ class OrderAlertService : Service() {
     private val worker = Executors.newSingleThreadScheduledExecutor()
     private var wakeLock: PowerManager.WakeLock? = null
     private var started = false
+    private var speaker: OrderSpeaker? = null
 
     override fun onCreate() {
         super.onCreate()
+        speaker = OrderSpeaker(this)
         if (Build.VERSION.SDK_INT >= 26) {
             val nm = getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(NotificationChannel(WATCH, "Order watch", NotificationManager.IMPORTANCE_LOW))
@@ -87,6 +89,7 @@ class OrderAlertService : Service() {
                 // Pehli baar (old == null) purane orders par alert nahi.
                 if (old != null && id !in old && open) {
                     alert(id, if (rider) "🛵 आपको नया Delivery Order मिला है" else "🔔 नया Order आया है!")
+                    if (!rider) speaker?.speak(o)
                 }
             }
             prefs.edit().putStringSet(key, now).apply()
@@ -113,6 +116,7 @@ class OrderAlertService : Service() {
     )
 
     override fun onDestroy() {
+        speaker?.shutdown()
         worker.shutdownNow()
         wakeLock?.let { if (it.isHeld) it.release() }
         super.onDestroy()
