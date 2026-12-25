@@ -571,9 +571,20 @@ class MainActivity : Activity() {
     }
 
     private fun showCategories() {
-        menuScreen("Categories", "Categories", listOf("COMBO", "VEG", "NON-VEG", "COFFEE", "ICE CREAM", "COLD DRINK").map { key ->
-            key to { selectedCategory = key; searchQuery = ""; showCustomerHome() }
-        })
+        val root = secondaryScreen("Categories", "", "Categories")
+        val content = (root.getChildAt(0) as ScrollView).getChildAt(0) as LinearLayout
+        listOf("COMBO" to "🎁", "VEG" to "🥦", "NON-VEG" to "🍗", "COFFEE" to "☕", "ICE CREAM" to "🍦", "COLD DRINK" to "🥤").forEach { (key, emoji) ->
+            val row = horizontal().apply { gravity = Gravity.CENTER_VERTICAL; background = rounded(cardNavy, Color.rgb(74, 61, 43), 18); setPadding(dp(12), dp(10), dp(12), dp(10)) }
+            val food = foods.firstOrNull { it.category == key && it.imagePath.isNotBlank() }
+            val pic: View = if (food != null) ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; loadFoodPhoto(this, food.imagePath) }
+                else text(emoji, 34f, Color.WHITE, true).apply { gravity = Gravity.CENTER }
+            row.addView(pic, LinearLayout.LayoutParams(dp(72), dp(72)))
+            row.addView(text(key, 18f, Color.WHITE, true).apply { setPadding(dp(16), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(text("›", 28f, gold, true))
+            row.setOnClickListener { selectedCategory = key; searchQuery = ""; showCustomerHome() }
+            content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(10)) })
+        }
+        setContentView(root)
     }
 
     private fun showAccount() {
