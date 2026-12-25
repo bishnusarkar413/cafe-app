@@ -593,7 +593,8 @@ class MainActivity : Activity() {
             "📦 My Orders" to { showMyOrders() },
             "🗺️ Track Order" to { showHelp() },
             "📍 My Address" to { showAddressPicker({ showAccount() }, { showAccount() }) },
-            "⚙️ Settings" to { showSettings() }
+            "⚙️ Settings" to { showSettings() },
+            "🗑 मेरा डेटा हटाएं" to { confirmDeleteMyData() }
         ))
     }
 
@@ -794,7 +795,6 @@ class MainActivity : Activity() {
     private fun privacyFooter(): LinearLayout = vertical().apply {
         setPadding(dp(16), dp(10), dp(16), dp(14))
         addView(button("🔒 PRIVACY POLICY", Color.rgb(40, 52, 64)) { openPrivacyPolicy() })
-        addView(button("🗑 मेरा डेटा हटाएं", Color.rgb(120, 40, 40)) { confirmDeleteMyData() })
     }
 
     /** Live GPS fix: पहले last-known (2 मिनट के अंदर की), नहीं तो नया GPS/Network fix. */
