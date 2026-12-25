@@ -1286,16 +1286,6 @@ class MainActivity : Activity() {
         if (pay == "paid") { status.text = "✅ ₹$amount मिल गया। आपका ऑर्डर confirm है।"; return }
         if (pay.isEmpty()) { status.text = "इस ऑर्डर पर online payment नहीं है।"; return }
         if (pay == "cod") { status.text = "✅ Cash on Delivery चुना गया। Delivery पर ₹$amount दें।"; return }
-        if (info.optBoolean("cod_enabled") && pay != "submitted" && info.optString("status") == "placed") {
-            body.addView(button("💵 Cash on Delivery — OK (₹$amount)", gold, Color.BLACK) {
-                AlertDialog.Builder(this).setTitle("Cash on Delivery")
-                    .setMessage("Delivery पर ₹$amount cash देंगे?")
-                    .setPositiveButton("OK") { _, _ ->
-                        io.execute { try { SupabaseApi.chooseCod(tracking); runOnUiThread { showPayment(tracking) } }
-                            catch (e: Exception) { runOnUiThread { Toast.makeText(this, e.message, Toast.LENGTH_LONG).show() } } }
-                    }.setNegativeButton("CANCEL", null).show()
-            })
-        }
         status.text = when (pay) {
             "submitted" -> "₹$amount • ⏳ Admin payment जाँच रहा है।\nUTR: ${info.optString("utr")}"
             "rejected" -> "₹$amount • ❌ Payment नहीं मिला। सही UTR डालें या cafe से बात करें।"
@@ -1309,10 +1299,30 @@ class MainActivity : Activity() {
             val pixels = IntArray(size * size) { if (bits.get(it % size, it / size)) Color.BLACK else Color.WHITE }
             val qr = android.graphics.Bitmap.createBitmap(pixels, size, size, android.graphics.Bitmap.Config.ARGB_8888)
             body.addView(android.widget.ImageView(this).apply { setImageBitmap(qr); adjustViewBounds = true }, LinearLayout.LayoutParams(-1, dp(280)))
-            body.addView(button("Google Pay से ₹$amount Pay करें", Color.rgb(20, 130, 80)) {
-                try { startActivity(Intent(Intent.ACTION_VIEW, link).setPackage("com.google.android.apps.nbu.paisa.user")) }
-                catch (_: Exception) { Toast.makeText(this, "Google Pay नहीं खुला। QR scan करें।", Toast.LENGTH_LONG).show() }
+            body.addView(button("📸 QR का Screenshot लें", Color.rgb(20, 130, 80)) {
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    try {
+                        val v = android.content.ContentValues().apply {
+                            put("_display_name", "cafe_qr_${System.currentTimeMillis()}.png")
+                            put("mime_type", "image/png")
+                            put("relative_path", "Pictures/CafeQR")
+                        }
+                        val uri = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v)!!
+                        contentResolver.openOutputStream(uri)!!.use { qr.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                        Toast.makeText(this, "QR Gallery में save हो गया", Toast.LENGTH_LONG).show()
+                    } catch (_: Exception) { Toast.makeText(this, "Save नहीं हुआ, फ़ोन से screenshot लें", Toast.LENGTH_LONG).show() }
+                } else Toast.makeText(this, "फ़ोन से screenshot लें", Toast.LENGTH_LONG).show()
             })
+            if (info.optBoolean("cod_enabled") && pay != "submitted" && info.optString("status") == "placed") {
+            body.addView(button("💵 Cash on Delivery — OK (₹$amount)", gold, Color.BLACK) {
+                AlertDialog.Builder(this).setTitle("Cash on Delivery")
+                    .setMessage("Delivery पर ₹$amount cash देंगे?")
+                    .setPositiveButton("OK") { _, _ ->
+                        io.execute { try { SupabaseApi.chooseCod(tracking); runOnUiThread { showPayment(tracking) } }
+                            catch (e: Exception) { runOnUiThread { Toast.makeText(this, e.message, Toast.LENGTH_LONG).show() } } }
+                    }.setNegativeButton("CANCEL", null).show()
+            })
+        }
         }
         val utr = EditText(this).apply { hint = "12 अंक का UTR number"; inputType = InputType.TYPE_CLASS_NUMBER; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY) }
         body.addView(utr)
