@@ -706,6 +706,15 @@ class MainActivity : Activity() {
         addOrderHistory(content)
         val savedToken = prefs.getString("last_customer_tracking_token", null)
         if (!savedToken.isNullOrBlank()) content.addView(button("TRACK LAST ORDER", Color.rgb(31, 105, 150)) { trackCustomerOrder(savedToken) })
+        content.addView(text("🎧 CUSTOMER CARE", 17f, gold, true).apply { setPadding(0, dp(20), 0, dp(8)) })
+        content.addView(button("📞 CALL +91 77977 58404", Color.rgb(31, 105, 150)) {
+            try { startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:+917797758404"))) }
+            catch (_: Exception) { Toast.makeText(this, "+917797758404", Toast.LENGTH_LONG).show() }
+        })
+        content.addView(button("💬 WHATSAPP", Color.rgb(30, 135, 82)) {
+            try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/917797758404"))) }
+            catch (_: Exception) { Toast.makeText(this, "+917797758404", Toast.LENGTH_LONG).show() }
+        })
         setContentView(root)
     }
 
