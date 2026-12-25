@@ -1327,6 +1327,7 @@ class MainActivity : Activity() {
     private fun showPayment(tracking: String) {
         val box = vertical().apply { setPadding(dp(18), dp(24), dp(18), dp(24)); setBackgroundColor(Color.rgb(4, 8, 11)) }
         box.addView(text("24 MEMORY RECORD CAFE", 18f, gold, true))
+        box.addView(text("Payment", 28f, Color.WHITE, true))
         val status = text("Payment की जानकारी लोड हो रही है…", 18f, Color.WHITE, true)
         box.addView(status)
         val body = vertical()
@@ -1352,6 +1353,20 @@ class MainActivity : Activity() {
             "rejected" -> "₹$amount • ❌ Payment नहीं मिला। सही UTR डालें या cafe से बात करें।"
             else -> "ऑर्डर की रकम: ₹$amount\nPayment के बाद ही ऑर्डर confirm होगा।"
         }
+        fun panel() = vertical().apply { background = rounded(cardNavy, Color.rgb(74, 61, 43), 18); setPadding(dp(14), dp(14), dp(14), dp(14)) }
+        fun gap() = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(10), 0, dp(6)) }
+        body.removeAllViews()
+        val total = panel()
+        total.addView(text("Total Amount", 15f, muted))
+        total.addView(text("₹$amount", 28f, gold, true))
+        body.addView(total, gap())
+        val card = panel()
+        card.addView(text("Pay by UPI / QR", 19f, Color.WHITE, true))
+        body.addView(card, gap())
+        val codBox = panel().apply { visibility = View.GONE }
+        codBox.addView(text("Cash on Delivery", 19f, Color.WHITE, true))
+        codBox.addView(text("Pay when your order arrives", 14f, muted))
+        body.addView(codBox, gap())
         val base = "upi://pay?pa=7797758404@okbizaxis&pn=24%20Memory%20Record%20Cafe%20&mc=5812&aid=uGICAgKCgubawSw&ver=01&mode=01&tr=BCR2DN7TTCJZJHTQ"
         val link = android.net.Uri.parse("$base&am=$amount&cu=INR")
         if (pay != "submitted") {
@@ -1359,8 +1374,8 @@ class MainActivity : Activity() {
             val bits = com.google.zxing.qrcode.QRCodeWriter().encode(link.toString(), com.google.zxing.BarcodeFormat.QR_CODE, size, size)
             val pixels = IntArray(size * size) { if (bits.get(it % size, it / size)) Color.BLACK else Color.WHITE }
             val qr = android.graphics.Bitmap.createBitmap(pixels, size, size, android.graphics.Bitmap.Config.ARGB_8888)
-            body.addView(android.widget.ImageView(this).apply { setImageBitmap(qr); adjustViewBounds = true }, LinearLayout.LayoutParams(-1, dp(280)))
-            body.addView(button("📸 QR का Screenshot लें", Color.rgb(20, 130, 80)) {
+            card.addView(android.widget.ImageView(this).apply { setImageBitmap(qr); adjustViewBounds = true }, LinearLayout.LayoutParams(-1, dp(280)))
+            card.addView(button("📸 QR का Screenshot लें", Color.rgb(20, 130, 80)) {
                 if (android.os.Build.VERSION.SDK_INT >= 29) {
                     try {
                         val v = android.content.ContentValues().apply {
@@ -1375,7 +1390,8 @@ class MainActivity : Activity() {
                 } else Toast.makeText(this, "फ़ोन से screenshot लें", Toast.LENGTH_LONG).show()
             })
             if (info.optBoolean("cod_enabled") && pay != "submitted" && info.optString("status") == "placed") {
-            body.addView(button("💵 Cash on Delivery — OK (₹$amount)", gold, Color.BLACK) {
+            codBox.visibility = View.VISIBLE
+            codBox.addView(button("💵 Cash on Delivery — OK (₹$amount)", gold, Color.BLACK) {
                 AlertDialog.Builder(this).setTitle("Cash on Delivery")
                     .setMessage("Delivery पर ₹$amount cash देंगे?")
                     .setPositiveButton("OK") { _, _ ->
@@ -1386,8 +1402,8 @@ class MainActivity : Activity() {
         }
         }
         val utr = EditText(this).apply { hint = "12 अंक का UTR number"; inputType = InputType.TYPE_CLASS_NUMBER; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY) }
-        body.addView(utr)
-        body.addView(button("UTR जमा करें", gold, Color.BLACK) {
+        card.addView(utr)
+        card.addView(button("UTR जमा करें", gold, Color.BLACK) {
             val value = utr.text.toString().trim()
             if (value.length != 12) { Toast.makeText(this, "UTR 12 अंक का होता है", Toast.LENGTH_LONG).show(); return@button }
             io.execute { try { SupabaseApi.submitUtr(tracking, value); runOnUiThread { showPayment(tracking) } }
