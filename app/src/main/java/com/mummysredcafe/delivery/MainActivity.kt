@@ -1317,7 +1317,7 @@ class MainActivity : Activity() {
             body.addView(button("📱 नंबर कॉपी करें और PhonePe खोलें", Color.rgb(20, 130, 80)) {
                 (getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("mobile", upi.take(10)))
                 Toast.makeText(this, "To Mobile Number चुनें, नंबर paste करें, ₹$amount भेजें", Toast.LENGTH_LONG).show()
-                try { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage("com.phonepe.app")) }
+                try { startActivity(packageManager.getLaunchIntentForPackage("com.phonepe.app")!!) }
                 catch (_: Exception) { Toast.makeText(this, "PhonePe नहीं खुला, ख़ुद खोलें", Toast.LENGTH_LONG).show() }
             })
         }
