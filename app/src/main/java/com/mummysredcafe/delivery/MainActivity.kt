@@ -432,6 +432,18 @@ class MainActivity : Activity() {
             } catch (_: Exception) { }
         }
 
+        val search = EditText(this).apply {
+            hint = "🔍 Search food..."; setText(searchQuery); setSingleLine()
+            setTextColor(Color.BLACK); setHintTextColor(Color.GRAY)
+            background = rounded(Color.WHITE, gold, 30); setPadding(dp(18), dp(12), dp(18), dp(12))
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            setOnEditorActionListener { v, id, _ ->
+                if (id == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) { searchQuery = v.text.toString().trim(); showCustomerHome(); true } else false
+            }
+        }
+        content.addView(search, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(12), dp(12), dp(12), dp(8)) })
+        if (searchQuery.isNotBlank()) content.addView(button("✖ Clear search", navy) { searchQuery = ""; showCustomerHome() })
+        content.addView(button("📍 Delivery address", navy) { showAddressPicker({ showCustomerHome() }, { showCustomerHome() }) })
         val categories = horizontal().apply { setPadding(dp(12), dp(16), dp(12), dp(16)) }
         val catScroll = android.widget.HorizontalScrollView(this).apply { setBackgroundColor(navy); isHorizontalScrollBarEnabled = false; addView(categories) }
         val categoryDefs = listOf("COMBO" to "🎁 COMBO", "VEG" to "🥦 VEG", "NON-VEG" to "🔴 NON-VEG", "COFFEE" to "☕ COFFEE", "ICE CREAM" to "🍦 ICE CREAM", "COLD DRINK" to "🥤 COLD DRINK")
@@ -449,7 +461,7 @@ class MainActivity : Activity() {
         content.addView(View(this).apply { setBackgroundColor(Color.rgb(105, 82, 31)); layoutParams = LinearLayout.LayoutParams(-1, dp(3)) })
 
         val grid = GridLayout(this).apply { columnCount = 2; setPadding(dp(10), dp(20), dp(10), dp(90)) }
-        val visibleFoods = foods.filter { it.category == selectedCategory }
+        val visibleFoods = foods.filter { if (searchQuery.isBlank()) it.category == selectedCategory else it.name.contains(searchQuery, true) }
         visibleFoods.forEach { food ->
             val item = vertical().apply { background = rounded(cardNavy, Color.rgb(74, 61, 43), 24); clipToOutline = true }
             val picture = vertical().apply {
@@ -494,6 +506,7 @@ class MainActivity : Activity() {
                     cart.add(food)
                     orders.add("${food.name} — ₹${food.finalPrice}")
                     Toast.makeText(this, tr("Added to My Order (${cart.size})"), Toast.LENGTH_SHORT).show()
+                    updateCartCount()
                 })
             }
             item.addView(details)
@@ -504,27 +517,79 @@ class MainActivity : Activity() {
         if (visibleFoods.isEmpty()) content.addView(text("Coming soon — new items will appear here.", 16f, Color.rgb(200, 190, 170)).apply { gravity = Gravity.CENTER; setPadding(dp(20), dp(10), dp(20), dp(40)) })
         content.addView(privacyFooter())
         scroll.addView(content)
-        screen.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val frame = android.widget.FrameLayout(this)
+        frame.addView(scroll)
+        val fab = text("🛒 ${cart.size}", 20f, Color.BLACK, true).apply {
+            background = rounded(gold, Color.WHITE, 40); setPadding(dp(18), dp(14), dp(18), dp(14))
+            setOnClickListener { showOrders() }
+        }
+        cartFab = fab
+        frame.addView(fab, android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(14), dp(14)) })
+        screen.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
         screen.addView(bottomBar("Home"))
         setContentView(screen)
     }
 
+    private var searchQuery = ""
+    private var cartFab: TextView? = null
+    private var cartTab: TextView? = null
+
+    private fun updateCartCount() {
+        cartFab?.text = "🛒 ${cart.size}"
+        cartTab?.text = "Cart (${cart.size})"
+    }
+
     private fun bottomBar(active: String): LinearLayout {
+        val now = when (active) { "My Order" -> "Cart"; "Setting", "Track" -> "Account"; else -> active }
         val bar = horizontal().apply { setBackgroundColor(navy); setPadding(dp(7), dp(8), dp(7), dp(8)) }
-        listOf("Home" to "🏠", "Track" to "🗺️", "Setting" to "⚙️", "My Order" to "🛒").forEach { (label, emoji) ->
+        listOf("Home" to "🏠", "Categories" to "🔲", "Account" to "👤", "Cart" to "🛒").forEach { (label, emoji) ->
+            val on = label == now
             val tile = vertical().apply {
-                gravity = Gravity.CENTER; setPadding(dp(5), dp(8), dp(5), dp(8)); background = rounded(if (label == active) Color.rgb(63, 58, 42) else navy, Color.TRANSPARENT, 18)
-                addView(text(emoji, 24f, if (label == active) gold else muted).apply { gravity = Gravity.CENTER })
-                addView(text(label, 12f, if (label == active) Color.WHITE else muted, true).apply { gravity = Gravity.CENTER })
+                gravity = Gravity.CENTER; setPadding(dp(3), dp(8), dp(3), dp(8)); background = rounded(if (on) Color.rgb(63, 58, 42) else navy, Color.TRANSPARENT, 18)
+                addView(text(emoji, 22f, if (on) gold else muted).apply { gravity = Gravity.CENTER })
+                val name = text(if (label == "Cart") "Cart (${cart.size})" else label, 11f, if (on) Color.WHITE else muted, true).apply { gravity = Gravity.CENTER }
+                if (label == "Cart") cartTab = name
+                addView(name)
                 setOnClickListener {
-                    if (label != "Track") { customerTrackingToken = null; gpsHandler.removeCallbacks(customerTrackingRefresh) }
-                    when (label) { "Home" -> showCustomerHome(); "Track" -> showHelp(); "Setting" -> showSettings(); "My Order" -> showOrders() }
+                    customerTrackingToken = null; gpsHandler.removeCallbacks(customerTrackingRefresh)
+                    when (label) { "Home" -> showCustomerHome(); "Categories" -> showCategories(); "Account" -> showAccount(); else -> showOrders() }
                 }
             }
             weighted(tile)
             bar.addView(tile)
         }
         return bar
+    }
+
+    private fun menuScreen(title: String, active: String, items: List<Pair<String, () -> Unit>>) {
+        val root = secondaryScreen(title, "", active)
+        val content = (root.getChildAt(0) as ScrollView).getChildAt(0) as LinearLayout
+        items.forEach { (label, action) ->
+            content.addView(button(label, cardNavy) { action() }, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(10)) })
+        }
+        setContentView(root)
+    }
+
+    private fun showCategories() {
+        menuScreen("Categories", "Categories", listOf("COMBO", "VEG", "NON-VEG", "COFFEE", "ICE CREAM", "COLD DRINK").map { key ->
+            key to { selectedCategory = key; searchQuery = ""; showCustomerHome() }
+        })
+    }
+
+    private fun showAccount() {
+        menuScreen("My Account", "Account", listOf<Pair<String, () -> Unit>>(
+            "📦 My Orders" to { showMyOrders() },
+            "🗺️ Track Order" to { showHelp() },
+            "📍 My Address" to { showAddressPicker({ showAccount() }, { showAccount() }) },
+            "⚙️ Settings" to { showSettings() }
+        ))
+    }
+
+    private fun showMyOrders() {
+        val empty = prefs.getString("order_history", "[]") == "[]"
+        val root = secondaryScreen("My Orders", if (empty) "अभी कोई ऑर्डर नहीं है।" else "", "Account")
+        addOrderHistory((root.getChildAt(0) as ScrollView).getChildAt(0) as LinearLayout)
+        setContentView(root)
     }
 
     private fun secondaryScreen(title: String, body: String, active: String): LinearLayout {
