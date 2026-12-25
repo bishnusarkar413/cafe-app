@@ -1314,9 +1314,9 @@ class MainActivity : Activity() {
             val qr = android.graphics.Bitmap.createBitmap(pixels, size, size, android.graphics.Bitmap.Config.ARGB_8888)
             body.addView(android.widget.ImageView(this).apply { setImageBitmap(qr); adjustViewBounds = true }, LinearLayout.LayoutParams(-1, dp(280)))
             body.addView(text("UPI ID: $upi", 15f, Color.WHITE))
-            body.addView(button("UPI ऐप से PAY ₹$amount", Color.rgb(20, 130, 80)) {
-                try { startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, link), "UPI app चुनें")) }
-                catch (_: Exception) { Toast.makeText(this, "UPI app नहीं मिला", Toast.LENGTH_LONG).show() }
+            body.addView(button("📋 UPI ID कॉपी करें", Color.rgb(20, 130, 80)) {
+                (getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("UPI ID", upi))
+                Toast.makeText(this, "कॉपी हुई। UPI ऐप में To UPI ID चुनकर ₹$amount भेजें", Toast.LENGTH_LONG).show()
             })
         }
         val utr = EditText(this).apply { hint = "12 अंक का UTR number"; inputType = InputType.TYPE_CLASS_NUMBER; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY) }
