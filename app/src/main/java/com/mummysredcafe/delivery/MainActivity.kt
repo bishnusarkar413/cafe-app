@@ -667,6 +667,11 @@ class MainActivity : Activity() {
             val qty = group.size
             val line = "${f.name} — ₹${f.finalPrice}"
             val card = vertical().apply { background = rounded(cardNavy, Color.rgb(74, 61, 43), 18); setPadding(dp(14), dp(12), dp(14), dp(12)) }
+            if (f.imagePath.isNotBlank()) {
+                val cartPhoto = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; contentDescription = f.name }
+                card.addView(cartPhoto, LinearLayout.LayoutParams(-1, dp(140)).apply { setMargins(0, 0, 0, dp(8)) })
+                loadFoodPhoto(cartPhoto, f.imagePath)
+            } else card.addView(text(f.emoji, 43f, Color.WHITE, true))
             card.addView(text(f.name, 17f, Color.WHITE, true))
             card.addView(text("₹${f.finalPrice} × $qty = ₹${f.finalPrice * qty}", 15f, gold, true))
             val row = horizontal()
