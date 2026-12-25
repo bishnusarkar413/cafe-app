@@ -330,10 +330,6 @@ class MainActivity : Activity() {
                 val arr = SupabaseApi.publicMenu()
                 val loaded = (0 until arr.length()).map { foodFromJson(arr.getJSONObject(it)) }
                 runOnUiThread {
-                    if (loaded.isEmpty()) {
-                        if (staffRole == "master" || staffRole == "admin") { foods.forEachIndexed { i, f -> pushMenuItem(f, i) } }
-                        return@runOnUiThread
-                    }
                     if (loaded != foods.toList()) {
                         foods.clear(); foods.addAll(loaded); saveFoods(); onChanged()
                     }
@@ -359,8 +355,17 @@ class MainActivity : Activity() {
         } }
     }
 
-    private fun deleteMenuFromServer(name: String) {
-        io.execute { try { SupabaseApi.deleteMenuItem(staffToken, name) } catch (e: Exception) {
+    private fun deleteMenuFromServer(name: String, imagePath: String) {
+        val marker = "/storage/v1/object/public/menu-images/"
+        val shared = foods.any { it.imagePath == imagePath }
+        io.execute { try {
+            SupabaseApi.deleteMenuItem(staffToken, name)
+            if (!shared && imagePath.contains(marker)) {
+                try { SupabaseApi.deleteMenuPhoto(staffToken, imagePath.substringAfter(marker)) } catch (_: Exception) {
+                    runOnUiThread { Toast.makeText(this, "Item delete hua, photo Storage se nahi hati", Toast.LENGTH_LONG).show() }
+                }
+            }
+        } catch (e: Exception) {
             runOnUiThread { Toast.makeText(this, tr("Menu server से delete नहीं हुआ: ") + (e.message ?: ""), Toast.LENGTH_LONG).show() }
         } }
     }
@@ -2197,7 +2202,6 @@ class MainActivity : Activity() {
     }
 
     private fun showAdminPanel() {
-        seedMenuIfServerEmpty()
         val root = staffScreen("MENU & STOCK", "इस डिवाइस का Menu / Stock")
         val content = dashboardContent(root)
         content.addView(button("ADD MENU ITEM", gold, Color.BLACK) { addFoodDialog() })
@@ -2216,12 +2220,13 @@ class MainActivity : Activity() {
             row.addView(button("PHOTO", Color.rgb(37, 100, 145)) { pickFoodPhoto(food) }, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(button("DELETE", Color.rgb(120, 35, 48)) {
                 AlertDialog.Builder(this).setTitle(tr("Delete product?")).setMessage(tr(food.name))
-                    .setNegativeButton(tr("Cancel"), null).setPositiveButton(tr("Delete")) { _, _ -> foods.remove(food); deleteMenuFromServer(food.name); saveFoods(); showAdminPanel() }.show()
+                    .setNegativeButton(tr("Cancel"), null).setPositiveButton(tr("Delete")) { _, _ -> foods.remove(food); deleteMenuFromServer(food.name, food.imagePath); saveFoods(); showAdminPanel() }.show()
             }, LinearLayout.LayoutParams(0, -2, 1f))
             content.addView(row)
             content.addView(button("🏷 ${tr("DISCOUNT / RATING")}: ${food.discountPercent}% • ⭐ ${food.rating}", Color.rgb(60, 70, 110)) { editOfferDialog(food) })
         }
         setContentView(root)
+        syncMenuFromServer { if (root.isAttachedToWindow) showAdminPanel() }
     }
 
     private fun editOfferDialog(food: Food) {

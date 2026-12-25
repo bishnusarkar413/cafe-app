@@ -176,6 +176,9 @@ object SupabaseApi {
     fun upsertMenuItem(token: String, body: JSONObject) {
         call("POST", "/rest/v1/menu_items?on_conflict=name", token, body, "resolution=merge-duplicates,return=minimal")
     }
+    fun deleteMenuPhoto(token: String, path: String) {
+        call("DELETE", "/storage/v1/object/menu-images/" + path, token)
+    }
     fun deleteMenuItem(token: String, name: String) {
         call("DELETE", "/rest/v1/menu_items?name=eq." + URLEncoder.encode(name, "UTF-8").replace("+", "%20"), token)
     }
