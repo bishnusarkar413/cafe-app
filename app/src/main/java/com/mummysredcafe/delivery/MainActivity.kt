@@ -1069,7 +1069,7 @@ class MainActivity : Activity() {
         val inside = content.getChildAt(0) as LinearLayout
         inside.addView(languageButton { showSettings() })
         inside.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(12)) })
-        inside.addView(button("ADMIN PANEL", gold, Color.BLACK) { showAdminLogin() })
+        inside.addView(button("🔐 ADMIN LOGIN", gold, Color.BLACK) { showAdminLogin() })
         inside.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(12)) })
         inside.addView(button("BACK TO HOME", purple) { showCustomerHome() })
         setContentView(root)
