@@ -367,6 +367,7 @@ class MainActivity : Activity() {
 
     private fun showCustomerHome() {
         syncMenuFromServer { if (staffToken.isBlank()) showCustomerHome() }
+        if (!updateChecked) { updateChecked = true; checkForAppUpdate() }
         val screen = vertical().apply { setBackgroundColor(Color.rgb(4, 8, 11)) }
         val scroll = ScrollView(this).apply { isFillViewport = true }
         val content = vertical()
@@ -1290,6 +1291,114 @@ class MainActivity : Activity() {
     }
     private fun dashboardContent(root: LinearLayout): LinearLayout = root.tag as LinearLayout
 
+    private var updateChecked = false
+
+    @Suppress("DEPRECATION")
+    private fun versionOf(info: android.content.pm.PackageInfo): Long =
+        if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+
+    private fun say(msg: String) = runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
+
+    private fun openUrl(path: String) =
+        java.net.URL(BuildConfig.SUPABASE_URL.trimEnd('/') + path).openConnection() as java.net.HttpURLConnection
+
+    private fun checkForAppUpdate() {
+        io.execute {
+            try {
+                val c = openUrl("/rest/v1/app_releases?is_active=eq.true&order=version_code.desc&limit=1")
+                c.setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                val arr = org.json.JSONArray(c.inputStream.bufferedReader().use { it.readText() })
+                if (arr.length() == 0) return@execute
+                val r = arr.getJSONObject(0)
+                if (r.getInt("version_code") <= versionOf(packageManager.getPackageInfo(packageName, 0))) return@execute
+                runOnUiThread {
+                    if (!isFinishing) AlertDialog.Builder(this)
+                        .setTitle("Naya update aaya hai")
+                        .setMessage("Version " + r.getString("version_name"))
+                        .setPositiveButton("Update karein") { _, _ -> downloadApk(r.getString("file_path")) }
+                        .setNegativeButton("Baad mein", null)
+                        .show()
+                }
+            } catch (_: Exception) { }
+        }
+    }
+
+    private fun downloadApk(path: String) {
+        if (android.os.Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            say("Install ki permission dein, phir app band karke dobara kholein")
+            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                android.net.Uri.parse("package:$packageName")))
+            return
+        }
+        say("Update download ho raha hai...")
+        io.execute {
+            try {
+                val apk = java.io.File(cacheDir, "update.apk")
+                openUrl("/storage/v1/object/public/app-releases/$path").inputStream.use { input ->
+                    apk.outputStream().use { input.copyTo(it) }
+                }
+                runOnUiThread {
+                    val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", apk)
+                    startActivity(Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(uri, "application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                }
+            } catch (e: Exception) {
+                say("Download fail: ${e.message}")
+            }
+        }
+    }
+
+    private fun pickApkForUpload() {
+        if (demoMode || staffRole != "master" || staffToken.isBlank()) {
+            say("Sirf Master login se upload hoga")
+            return
+        }
+        startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("*/*"), 7432)
+    }
+
+    private fun uploadApk(uri: android.net.Uri) {
+        val token = staffToken
+        say("APK upload ho rahi hai, rukiye...")
+        io.execute {
+            try {
+                val tmp = java.io.File(cacheDir, "upload.apk")
+                contentResolver.openInputStream(uri)!!.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                val info = packageManager.getPackageArchiveInfo(tmp.path, 0)
+                    ?: throw IllegalStateException("Yeh APK file nahin hai")
+                if (info.packageName != packageName) throw IllegalStateException("Yeh kisi aur app ki APK hai")
+                val code = versionOf(info)
+                if (code <= versionOf(packageManager.getPackageInfo(packageName, 0)))
+                    throw IllegalStateException("APK ka version $code naya nahin hai")
+                val file = "cafe-$code-${System.currentTimeMillis()}.apk"
+
+                val up = openUrl("/storage/v1/object/app-releases/$file")
+                up.requestMethod = "POST"
+                up.doOutput = true
+                up.setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                up.setRequestProperty("Authorization", "Bearer $token")
+                up.setRequestProperty("Content-Type", "application/vnd.android.package-archive")
+                up.setFixedLengthStreamingMode(tmp.length())
+                up.outputStream.use { out -> tmp.inputStream().use { it.copyTo(out) } }
+                if (up.responseCode !in 200..299) throw IllegalStateException("Storage error ${up.responseCode}")
+
+                val row = openUrl("/rest/v1/app_releases")
+                row.requestMethod = "POST"
+                row.doOutput = true
+                row.setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                row.setRequestProperty("Authorization", "Bearer $token")
+                row.setRequestProperty("Content-Type", "application/json")
+                val body = JSONObject().put("version_code", code).put("version_name", info.versionName ?: "$code")
+                    .put("file_path", file)
+                row.outputStream.use { it.write(body.toString().toByteArray()) }
+                if (row.responseCode !in 200..299) throw IllegalStateException("Database error ${row.responseCode}")
+                say("Upload ho gaya. Customers ko popup dikhega.")
+            } catch (e: Exception) {
+                say("Upload fail: ${e.message}")
+            }
+        }
+    }
+
     private fun showMasterDashboard() {
         startOrderAlerts()
         gpsHandler.removeCallbacks(gpsRefreshTask)
@@ -1302,6 +1411,7 @@ class MainActivity : Activity() {
         c.addView(button("🍔 MENU & STOCK", navy) { showAdminPanel() })
         c.addView(button("⚙️ CAFE SETTINGS — AUTO SYNC", Color.rgb(39, 112, 91)) { showCafeSettings() })
         c.addView(languageButton { showMasterDashboard() })
+        c.addView(button("APK UPLOAD (New Version)", Color.rgb(37, 100, 145)) { pickApkForUpload() })
         c.addView(button("LOG OUT", Color.rgb(170, 48, 55)) { logoutStaff() })
         setContentView(root)
     }
@@ -1866,6 +1976,12 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == 7432) {
+            super.onActivityResult(requestCode, resultCode, data)
+            val picked = data?.data
+            if (resultCode == RESULT_OK && picked != null) uploadApk(picked)
+            return
+        }
         if (requestCode == 7431) {
             super.onActivityResult(requestCode, resultCode, data)
             val picked = data?.data
