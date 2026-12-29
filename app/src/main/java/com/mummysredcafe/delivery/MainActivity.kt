@@ -1649,6 +1649,7 @@ class MainActivity : Activity() {
             })
         }
         }
+        if (pay != "submitted") body.addView(button("💳 Online Pay करें (₹$amount)", Color.rgb(31, 105, 150)) { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://u.payu.in/PAYUMN/8rC2xb9RlfpE"))) })
         val utr = EditText(this).apply { hint = "12 अंक का UTR number"; inputType = InputType.TYPE_CLASS_NUMBER; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY) }
         card.addView(utr)
         card.addView(button("UTR जमा करें", gold, Color.BLACK) {
