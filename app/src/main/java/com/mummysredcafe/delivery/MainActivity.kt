@@ -1628,7 +1628,7 @@ class MainActivity : Activity() {
         total.addView(text("₹$amount", 28f, gold, true))
         body.addView(total, gap())
         if (pay != "submitted" && info.optString("status") == "placed")
-            body.addView(button("💳 ₹$amount Online Pay करें", Color.rgb(95, 37, 159)) { startPayu(tracking) }, gap())
+            body.addView(button("💳 ₹$amount Online Pay करें", Color.rgb(95, 37, 159)) { payPhonePe(tracking) }, gap())
         val card = panel()
         card.addView(text("Pay by UPI / QR", 19f, Color.WHITE, true))
         body.addView(card, gap())
@@ -1676,6 +1676,34 @@ class MainActivity : Activity() {
             io.execute { try { SupabaseApi.submitUtr(tracking, value); runOnUiThread { showPayment(tracking) } }
                 catch (e: Exception) { runOnUiThread { Toast.makeText(this, e.message, Toast.LENGTH_LONG).show() } } }
         })
+    }
+
+    /** Seedha PhonePe (amount ke saath). Na ho sake to PayU ka page. */
+    private fun payPhonePe(tracking: String) {
+        io.execute {
+            try {
+                val r = SupabaseApi.payuIntent(tracking)
+                runOnUiThread {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("upi://pay?" + r.getString("intent"))).setPackage("com.phonepe.app"))
+                        showPayment(tracking)
+                        watchPayment(tracking, r.getString("txnid"), findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0), 60)
+                    } catch (_: android.content.ActivityNotFoundException) { startPayu(tracking) }
+                }
+            } catch (_: Exception) { runOnUiThread { startPayu(tracking) } }
+        }
+    }
+
+    /** Har 5 second PayU se poochta hai, jab tak customer isi screen par hai. */
+    private fun watchPayment(tracking: String, txnid: String, screen: View, left: Int) {
+        if (left <= 0) return
+        screen.postDelayed({
+            if (findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) !== screen) return@postDelayed
+            io.execute {
+                val paid = try { SupabaseApi.payuCheck(txnid) } catch (_: Exception) { false }
+                runOnUiThread { if (paid) showPayment(tracking) else watchPayment(tracking, txnid, screen, left - 1) }
+            }
+        }, 5000)
     }
 
     private fun startPayu(tracking: String) {

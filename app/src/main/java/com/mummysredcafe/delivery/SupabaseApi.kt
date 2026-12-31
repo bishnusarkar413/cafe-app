@@ -115,6 +115,10 @@ object SupabaseApi {
     }
     fun payuStart(tracking: String): JSONObject =
         JSONObject(call("POST", "/functions/v1/payu", null, JSONObject().put("action", "start").put("tracking_token", tracking)))
+    fun payuIntent(tracking: String): JSONObject =
+        JSONObject(call("POST", "/functions/v1/payu", null, JSONObject().put("action", "intent").put("tracking_token", tracking)))
+    fun payuCheck(txnid: String): Boolean =
+        JSONObject(call("POST", "/functions/v1/payu", null, JSONObject().put("action", "check").put("txnid", txnid))).optBoolean("paid")
     fun paymentInfo(tracking: String): JSONObject =
         JSONObject(call("POST", "/rest/v1/rpc/customer_payment_info", null, JSONObject().put("p_token", tracking)))
     fun submitUtr(tracking: String, utr: String): JSONObject =
