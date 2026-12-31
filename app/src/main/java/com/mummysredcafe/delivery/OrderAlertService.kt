@@ -85,6 +85,10 @@ class OrderAlertService : Service() {
                     now.add("$id:pay")
                     if (old != null && "$id:pay" !in old) alert(id, "💰 Payment जाँचें")
                 }
+                if (!rider && o.optString("payment_status") == "paid" && o.optString("payment_utr").startsWith("PAYU-")) {
+                    now.add("$id:paid")
+                    if (old != null && "$id:paid" !in old) { alert(id, "✅ Customer ने pay कर दिया, order ready करें"); speaker?.paid(o) }
+                }
                 val open = if (rider) status !in setOf("delivered", "completed", "cancelled") else status == "placed"
                 // Pehli baar (old == null) purane orders par alert nahi.
                 if (old != null && id !in old && open) {

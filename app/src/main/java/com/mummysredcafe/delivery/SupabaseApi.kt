@@ -113,6 +113,8 @@ object SupabaseApi {
         val rows = try { JSONArray(res) } catch (_: Exception) { JSONArray() }
         if (rows.length() == 0) throw IllegalStateException("Update नहीं हुआ: permission/RLS ने रोका या order नहीं मिला। Supabase में 202612190001_fix_order_assign.sql चलाएँ और दोबारा Login करें।")
     }
+    fun payuStart(tracking: String): JSONObject =
+        JSONObject(call("POST", "/functions/v1/payu", null, JSONObject().put("action", "start").put("tracking_token", tracking)))
     fun paymentInfo(tracking: String): JSONObject =
         JSONObject(call("POST", "/rest/v1/rpc/customer_payment_info", null, JSONObject().put("p_token", tracking)))
     fun submitUtr(tracking: String, utr: String): JSONObject =

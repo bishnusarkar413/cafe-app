@@ -1618,6 +1618,8 @@ class MainActivity : Activity() {
             "rejected" -> "₹$amount • ❌ Payment नहीं मिला। सही UTR डालें या cafe से बात करें।"
             else -> "ऑर्डर की रकम: ₹$amount\nPayment के बाद ही ऑर्डर confirm होगा।"
         }
+        val base = "upi://pay?pa=7797758404@okbizaxis&pn=24%20Memory%20Record%20Cafe%20&mc=5812&aid=uGICAgKCgubawSw&ver=01&mode=01&tr=BCR2DN7TTCJZJHTQ"
+        val link = android.net.Uri.parse("$base&am=$amount&cu=INR")
         fun panel() = vertical().apply { background = rounded(cardNavy, Color.rgb(74, 61, 43), 18); setPadding(dp(14), dp(14), dp(14), dp(14)) }
         fun gap() = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(10), 0, dp(6)) }
         body.removeAllViews()
@@ -1625,6 +1627,8 @@ class MainActivity : Activity() {
         total.addView(text("Total Amount", 15f, muted))
         total.addView(text("₹$amount", 28f, gold, true))
         body.addView(total, gap())
+        if (pay != "submitted" && info.optString("status") == "placed")
+            body.addView(button("💳 ₹$amount Online Pay करें", Color.rgb(95, 37, 159)) { startPayu(tracking) }, gap())
         val card = panel()
         card.addView(text("Pay by UPI / QR", 19f, Color.WHITE, true))
         body.addView(card, gap())
@@ -1632,8 +1636,6 @@ class MainActivity : Activity() {
         codBox.addView(text("Cash on Delivery", 19f, Color.WHITE, true))
         codBox.addView(text("Pay when your order arrives", 14f, muted))
         body.addView(codBox, gap())
-        val base = "upi://pay?pa=7797758404@okbizaxis&pn=24%20Memory%20Record%20Cafe%20&mc=5812&aid=uGICAgKCgubawSw&ver=01&mode=01&tr=BCR2DN7TTCJZJHTQ"
-        val link = android.net.Uri.parse("$base&am=$amount&cu=INR")
         if (pay != "submitted") {
             val size = 600
             val bits = com.google.zxing.qrcode.QRCodeWriter().encode(link.toString(), com.google.zxing.BarcodeFormat.QR_CODE, size, size)
@@ -1666,7 +1668,6 @@ class MainActivity : Activity() {
             })
         }
         }
-        if (pay != "submitted") body.addView(button("💳 Online Pay करें (₹$amount)", Color.rgb(31, 105, 150)) { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://u.payu.in/PAYUMN/8rC2xb9RlfpE"))) })
         val utr = EditText(this).apply { hint = "12 अंक का UTR number"; inputType = InputType.TYPE_CLASS_NUMBER; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY) }
         card.addView(utr)
         card.addView(button("UTR जमा करें", gold, Color.BLACK) {
@@ -1675,6 +1676,41 @@ class MainActivity : Activity() {
             io.execute { try { SupabaseApi.submitUtr(tracking, value); runOnUiThread { showPayment(tracking) } }
                 catch (e: Exception) { runOnUiThread { Toast.makeText(this, e.message, Toast.LENGTH_LONG).show() } } }
         })
+    }
+
+    private fun startPayu(tracking: String) {
+        io.execute { try {
+            val r = SupabaseApi.payuStart(tracking)
+            val f = r.getJSONObject("fields")
+            val data = f.keys().asSequence().joinToString("&") { "$it=" + java.net.URLEncoder.encode(f.getString(it), "UTF-8") }
+            runOnUiThread { showPayuPage(tracking, r.getString("url"), data, f.getString("surl")) }
+        } catch (e: Exception) { runOnUiThread { Toast.makeText(this, "Payment शुरू नहीं हुआ: ${e.message}", Toast.LENGTH_LONG).show() } } }
+    }
+
+    private fun showPayuPage(tracking: String, url: String, data: String, done: String) {
+        val web = android.webkit.WebView(this)
+        web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true
+        web.webViewClient = object : android.webkit.WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): Boolean {
+                val u = request.url
+                if (u.scheme == "http" || u.scheme == "https") return false
+                try {
+                    val i = if (u.scheme == "intent") Intent.parseUri(u.toString(), Intent.URI_INTENT_SCHEME) else Intent(Intent.ACTION_VIEW, u)
+                    i.addCategory(Intent.CATEGORY_BROWSABLE); i.component = null; i.selector = null
+                    startActivity(i)
+                } catch (_: Exception) { Toast.makeText(this@MainActivity, "UPI app नहीं खुला", Toast.LENGTH_LONG).show() }
+                return true
+            }
+            override fun onPageFinished(view: android.webkit.WebView, page: String) {
+                if (page.startsWith(done)) view.postDelayed({ showPayment(tracking) }, 2000)
+            }
+        }
+        val screen = vertical()
+        screen.addView(button("✖ वापस Payment screen", navy) { showPayment(tracking) })
+        screen.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(screen)
+        web.postUrl(url, data.toByteArray())
     }
 
     private fun showCodSetting() {
