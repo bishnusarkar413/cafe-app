@@ -45,6 +45,12 @@ class OrderSpeaker(ctx: Context) {
         synchronized(pending) { if (ready) say(msg) else pending.add(msg) }
     }
 
+    fun cod(o: JSONObject) {
+        val name = if (o.isNull("customer_name")) "" else o.optString("customer_name")
+        val msg = "ग्राहक $name ने ${o.optString("total_amount")} रुपये का Cash on Delivery ऑर्डर किया है। पैसा delivery पर लेना है।"
+        synchronized(pending) { if (ready) say(msg) else pending.add(msg) }
+    }
+
     private fun say(msg: String) {
         tts.playSilentUtterance(1500, TextToSpeech.QUEUE_ADD, null)
         tts.speak(msg, TextToSpeech.QUEUE_ADD, null, msg.hashCode().toString())

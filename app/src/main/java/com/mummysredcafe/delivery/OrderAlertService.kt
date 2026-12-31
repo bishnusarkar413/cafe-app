@@ -79,7 +79,7 @@ class OrderAlertService : Service() {
                 now.add(id)
                 if (!rider && status == "placed" && o.optString("payment_status") == "cod") {
                     now.add("$id:cod")
-                    if (old != null && "$id:cod" !in old) alert(id, "💵 Cash on Delivery order confirm")
+                    if (old != null && "$id:cod" !in old) { alert(id, "💵 Cash on Delivery order confirm"); speaker?.cod(o) }
                 }
                 if (!rider && status == "placed" && o.optString("payment_status") == "submitted") {
                     now.add("$id:pay")
