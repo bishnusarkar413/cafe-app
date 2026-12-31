@@ -451,12 +451,6 @@ class MainActivity : Activity() {
         }
         content.addView(search, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(12), dp(12), dp(12), dp(8)) })
         if (searchQuery.isNotBlank()) content.addView(button("✖ Clear search", navy) { searchQuery = ""; showCustomerHome() })
-        val priceLabel = if (searchMaxPrice == 0) "💰 दाम: कोई भी" else "💰 दाम: ₹$searchMaxPrice तक"
-        content.addView(button(priceLabel, navy) {
-            searchMaxPrice = when (searchMaxPrice) { 0 -> 100; 100 -> 200; 200 -> 500; else -> 0 }
-            searchQuery = search.text.toString().trim(); showCustomerHome()
-        })
-        content.addView(button("📍 Delivery address", navy) { showAddressPicker({ showCustomerHome() }, { showCustomerHome() }) })
         val categories = horizontal().apply { setPadding(dp(12), dp(16), dp(12), dp(16)) }
         val catScroll = android.widget.HorizontalScrollView(this).apply { setBackgroundColor(navy); isHorizontalScrollBarEnabled = false; addView(categories) }
         val categoryDefs = listOf("COMBO" to "🎁 COMBO", "VEG" to "🥦 VEG", "NON-VEG" to "🔴 NON-VEG", "COFFEE" to "☕ COFFEE", "ICE CREAM" to "🍦 ICE CREAM", "COLD DRINK" to "🥤 COLD DRINK")
@@ -474,7 +468,7 @@ class MainActivity : Activity() {
         content.addView(View(this).apply { setBackgroundColor(Color.rgb(105, 82, 31)); layoutParams = LinearLayout.LayoutParams(-1, dp(3)) })
 
         val grid = GridLayout(this).apply { columnCount = 1; setPadding(dp(10), dp(20), dp(10), dp(90)) }
-        val visibleFoods = foods.filter { (if (searchQuery.isBlank()) it.category == selectedCategory else it.name.contains(searchQuery, true)) && (searchMaxPrice == 0 || it.finalPrice <= searchMaxPrice) }
+        val visibleFoods = foods.filter { (if (searchQuery.isBlank()) it.category == selectedCategory else it.name.contains(searchQuery, true)) }
         visibleFoods.forEach { food ->
             val item = vertical().apply { background = rounded(cardNavy, Color.rgb(74, 61, 43), 24); clipToOutline = true }
             val picture = vertical().apply {
@@ -527,7 +521,7 @@ class MainActivity : Activity() {
             grid.addView(item, lp)
         }
         content.addView(grid)
-        if (visibleFoods.isEmpty()) content.addView(text(if (searchQuery.isBlank() && searchMaxPrice == 0) "Coming soon — new items will appear here." else "कुछ नहीं मिला", 16f, Color.rgb(200, 190, 170)).apply { gravity = Gravity.CENTER; setPadding(dp(20), dp(10), dp(20), dp(40)) })
+        if (visibleFoods.isEmpty()) content.addView(text(if (searchQuery.isBlank()) "Coming soon — new items will appear here." else "कुछ नहीं मिला", 16f, Color.rgb(200, 190, 170)).apply { gravity = Gravity.CENTER; setPadding(dp(20), dp(10), dp(20), dp(40)) })
         content.addView(privacyFooter())
         scroll.addView(content)
         val frame = android.widget.FrameLayout(this)
@@ -544,7 +538,6 @@ class MainActivity : Activity() {
     }
 
     private var searchQuery = ""
-    private var searchMaxPrice = 0
     private var cartFab: TextView? = null
     private var cartTab: TextView? = null
 
@@ -595,7 +588,7 @@ class MainActivity : Activity() {
             row.addView(pic, LinearLayout.LayoutParams(dp(72), dp(72)))
             row.addView(text(key, 18f, Color.WHITE, true).apply { setPadding(dp(16), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(text("›", 28f, gold, true))
-            row.setOnClickListener { selectedCategory = key; searchQuery = ""; searchMaxPrice = 0; showCustomerHome() }
+            row.setOnClickListener { selectedCategory = key; searchQuery = ""; showCustomerHome() }
             content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(10)) })
         }
         setContentView(root)
