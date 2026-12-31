@@ -6,7 +6,7 @@ const sha = async (alg: string, v: string) => hex(await crypto.subtle.digest(alg
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return text('POST required', 405);
-  const key = Deno.env.get('PAYU_KEY'), salt = Deno.env.get('PAYU_SALT');
+  const key = Deno.env.get('PAYU_KEY')?.trim(), salt = Deno.env.get('PAYU_SALT')?.trim();
   const url = Deno.env.get('SUPABASE_URL')!, service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
   if (!key || !salt) return json({ error: 'PayU secrets set nahi hain' }, 500);
   const test = Deno.env.get('PAYU_ENV') === 'test';

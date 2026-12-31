@@ -1615,11 +1615,9 @@ class MainActivity : Activity() {
         if (pay == "cod") { status.text = "✅ Cash on Delivery चुना गया। Delivery पर ₹$amount दें।"; return }
         status.text = when (pay) {
             "submitted" -> "₹$amount • ⏳ Admin payment जाँच रहा है।\nUTR: ${info.optString("utr")}"
-            "rejected" -> "₹$amount • ❌ Payment नहीं मिला। सही UTR डालें या cafe से बात करें।"
+            "rejected" -> "₹$amount • ❌ Payment नहीं मिला। दोबारा Online Pay करें या cafe से बात करें। पैसा कट गया हो तो दोबारा pay न करें।"
             else -> "ऑर्डर की रकम: ₹$amount\nPayment के बाद ही ऑर्डर confirm होगा।"
         }
-        val base = "upi://pay?pa=7797758404@okbizaxis&pn=24%20Memory%20Record%20Cafe%20&mc=5812&aid=uGICAgKCgubawSw&ver=01&mode=01&tr=BCR2DN7TTCJZJHTQ"
-        val link = android.net.Uri.parse("$base&am=$amount&cu=INR")
         fun panel() = vertical().apply { background = rounded(cardNavy, Color.rgb(74, 61, 43), 18); setPadding(dp(14), dp(14), dp(14), dp(14)) }
         fun gap() = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(10), 0, dp(6)) }
         body.removeAllViews()
@@ -1628,34 +1626,13 @@ class MainActivity : Activity() {
         total.addView(text("₹$amount", 28f, gold, true))
         body.addView(total, gap())
         if (pay != "submitted" && info.optString("status") == "placed")
-            body.addView(button("💳 ₹$amount Online Pay करें", Color.rgb(95, 37, 159)) { payPhonePe(tracking) }, gap())
-        val card = panel()
-        card.addView(text("Pay by UPI / QR", 19f, Color.WHITE, true))
-        body.addView(card, gap())
+            body.addView(button("💳 ₹$amount Online Pay करें", Color.rgb(95, 37, 159)) { payPhonePe(tracking) }.apply { textSize = 22f },
+                LinearLayout.LayoutParams(-1, dp(80)).apply { setMargins(0, dp(10), 0, dp(6)) })
         val codBox = panel().apply { visibility = View.GONE }
         codBox.addView(text("Cash on Delivery", 19f, Color.WHITE, true))
         codBox.addView(text("Pay when your order arrives", 14f, muted))
         body.addView(codBox, gap())
         if (pay != "submitted") {
-            val size = 600
-            val bits = com.google.zxing.qrcode.QRCodeWriter().encode(link.toString(), com.google.zxing.BarcodeFormat.QR_CODE, size, size)
-            val pixels = IntArray(size * size) { if (bits.get(it % size, it / size)) Color.BLACK else Color.WHITE }
-            val qr = android.graphics.Bitmap.createBitmap(pixels, size, size, android.graphics.Bitmap.Config.ARGB_8888)
-            card.addView(android.widget.ImageView(this).apply { setImageBitmap(qr); adjustViewBounds = true }, LinearLayout.LayoutParams(-1, dp(280)))
-            card.addView(button("📸 QR का Screenshot लें", Color.rgb(20, 130, 80)) {
-                if (android.os.Build.VERSION.SDK_INT >= 29) {
-                    try {
-                        val v = android.content.ContentValues().apply {
-                            put("_display_name", "cafe_qr_${System.currentTimeMillis()}.png")
-                            put("mime_type", "image/png")
-                            put("relative_path", "Pictures/CafeQR")
-                        }
-                        val uri = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v)!!
-                        contentResolver.openOutputStream(uri)!!.use { qr.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-                        Toast.makeText(this, "QR Gallery में save हो गया", Toast.LENGTH_LONG).show()
-                    } catch (_: Exception) { Toast.makeText(this, "Save नहीं हुआ, फ़ोन से screenshot लें", Toast.LENGTH_LONG).show() }
-                } else Toast.makeText(this, "फ़ोन से screenshot लें", Toast.LENGTH_LONG).show()
-            })
             if (info.optBoolean("cod_enabled") && pay != "submitted" && info.optString("status") == "placed") {
             codBox.visibility = View.VISIBLE
             codBox.addView(button("💵 Cash on Delivery — OK (₹$amount)", gold, Color.BLACK) {
@@ -1668,14 +1645,6 @@ class MainActivity : Activity() {
             })
         }
         }
-        val utr = EditText(this).apply { hint = "12 अंक का UTR number"; inputType = InputType.TYPE_CLASS_NUMBER; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY) }
-        card.addView(utr)
-        card.addView(button("UTR जमा करें", gold, Color.BLACK) {
-            val value = utr.text.toString().trim()
-            if (value.length != 12) { Toast.makeText(this, "UTR 12 अंक का होता है", Toast.LENGTH_LONG).show(); return@button }
-            io.execute { try { SupabaseApi.submitUtr(tracking, value); runOnUiThread { showPayment(tracking) } }
-                catch (e: Exception) { runOnUiThread { Toast.makeText(this, e.message, Toast.LENGTH_LONG).show() } } }
-        })
     }
 
     /** Seedha PhonePe (amount ke saath). Na ho sake to PayU ka page. */
@@ -1719,6 +1688,10 @@ class MainActivity : Activity() {
         val web = android.webkit.WebView(this)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
+        web.settings.useWideViewPort = true
+        web.settings.loadWithOverviewMode = true
+        web.settings.builtInZoomControls = true
+        web.settings.displayZoomControls = false
         web.webViewClient = object : android.webkit.WebViewClient() {
             override fun shouldOverrideUrlLoading(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): Boolean {
                 val u = request.url
