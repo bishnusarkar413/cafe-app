@@ -136,6 +136,7 @@ object SupabaseApi {
     fun manageStaff(token: String, payload: JSONObject): JSONObject = JSONObject(call("POST", "/functions/v1/master-manage-staff", token, payload))
     fun getCafeSettings(token: String): JSONObject = JSONObject(call("POST", "/functions/v1/manage-cafe-settings", token, JSONObject().put("action", "get")))
     fun saveCafeSettings(token: String, settings: JSONObject): JSONObject = JSONObject(call("POST", "/functions/v1/manage-cafe-settings", token, JSONObject().put("action", "save").put("settings", settings)))
+    fun setDeliveryFee(token: String, fee: Int): JSONObject = JSONObject(call("POST", "/functions/v1/manage-cafe-settings", token, JSONObject().put("action", "set_delivery_fee").put("delivery_fee", fee)))
     fun addLocation(token: String, userId: String, orderId: String, lat: Double, lon: Double, accuracy: Float?) {
         val row = JSONObject().put("delivery_user_id", userId).put("order_id", orderId).put("latitude", lat).put("longitude", lon)
         if (accuracy != null) row.put("accuracy_m", accuracy.toDouble())

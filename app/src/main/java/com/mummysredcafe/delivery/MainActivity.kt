@@ -1536,6 +1536,43 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showDeliveryFeeSetting() {
+        if (demoMode || (staffRole != "master" && staffRole != "admin") || staffToken.isBlank()) {
+            Toast.makeText(this, tr("Delivery charge बदलने के लिए असली Login जरूरी है।"), Toast.LENGTH_LONG).show()
+            return
+        }
+        val root = staffScreen("DELIVERY CHARGE", "Customer के हर ऑर्डर पर यही charge लगेगा")
+        val c = dashboardContent(root)
+        c.addView(text("Loading…", 14f, muted))
+        val back = { if (staffRole == "master") showMasterDashboard() else showAdminDashboard() }
+        setContentView(root)
+        io.execute {
+            try {
+                val current = SupabaseApi.getCafeSettings(staffToken).optJSONObject("settings")?.optInt("delivery_fee", 0) ?: 0
+                runOnUiThread {
+                    c.removeAllViews()
+                    c.addView(text("अभी का charge: ₹$current", 16f, Color.rgb(255, 214, 90)))
+                    val fee = EditText(this).apply { hint = tr("Delivery charge (₹) जैसे 10 या 20"); inputType = InputType.TYPE_CLASS_NUMBER; setTextColor(Color.WHITE); setHintTextColor(muted); setText(current.toString()); setPadding(dp(12), dp(12), dp(12), dp(12)) }
+                    c.addView(fee, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+                    listOf(0, 10, 20, 30, 50).forEach { v -> c.addView(button("₹$v", navy) { fee.setText(v.toString()) }) }
+                    c.addView(button("SAVE & SYNC", gold, Color.BLACK) {
+                        val amount = fee.text.toString().trim().toIntOrNull()
+                        if (amount == null || amount < 0 || amount > 10000) { fee.error = tr("0 से 10000 के बीच पूरा नंबर डालें"); return@button }
+                        io.execute {
+                            try {
+                                SupabaseApi.setDeliveryFee(staffToken, amount)
+                                runOnUiThread { Toast.makeText(this, tr("Delivery charge सेव हो गया।"), Toast.LENGTH_LONG).show(); showDeliveryFeeSetting() }
+                            } catch (e: Exception) { runOnUiThread { Toast.makeText(this, tr("Save failed: ${e.message}"), Toast.LENGTH_LONG).show() } }
+                        }
+                    })
+                    c.addView(button("BACK", navy) { back() })
+                }
+            } catch (e: Exception) {
+                runOnUiThread { c.removeAllViews(); c.addView(text("Load नहीं हुआ: ${e.message}", 14f, Color.RED)); c.addView(button("BACK", navy) { back() }) }
+            }
+        }
+    }
+
     private fun showAdminDashboard() {
         startOrderAlerts()
         gpsHandler.removeCallbacks(gpsRefreshTask)
@@ -1543,6 +1580,7 @@ class MainActivity : Activity() {
         val c = dashboardContent(root)
         c.addView(button("📦 ORDER MANAGEMENT", purple) { showLiveOrders() })
         c.addView(button("☑ BULK ACTIONS", purple) { showBulkActions() })
+        c.addView(button("🛵 DELIVERY CHARGE", gold, Color.BLACK) { showDeliveryFeeSetting() })
         c.addView(button("💵 CASH ON DELIVERY सेटिंग", Color.rgb(39, 112, 91)) { showCodSetting() })
         c.addView(button("📍 DELIVERY GPS", Color.rgb(31, 105, 150)) { showLiveLocations() })
         c.addView(button("🍔 MENU & STOCK", gold, Color.BLACK) { showAdminPanel() })
