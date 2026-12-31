@@ -94,6 +94,10 @@ object SupabaseApi {
             return JSONObject(response)
         } finally { conn.disconnect() }
     }
+    fun salesReport(token: String): JSONArray = JSONArray(call("POST", "/rest/v1/rpc/sales_report", token, JSONObject()))
+    fun sessions(token: String): JSONArray = JSONArray(call("POST", "/rest/v1/rpc/my_sessions", token, JSONObject()))
+    fun revokeSession(token: String, id: String) { call("POST", "/rest/v1/rpc/revoke_session", token, JSONObject().put("p_id", id)) }
+    fun signOut(token: String) { call("POST", "/auth/v1/logout?scope=local", token) }
     fun refresh(refreshToken: String): JSONObject = JSONObject(call("POST", "/auth/v1/token?grant_type=refresh_token", body = JSONObject().put("refresh_token", refreshToken)))
     fun profile(userId: String, token: String): JSONObject {
         val rows = JSONArray(call("GET", "/rest/v1/staff_profiles?user_id=eq.$userId&select=user_id,staff_role,login_id,display_name,is_active,is_blocked", token))

@@ -1,0 +1,7 @@
+लागू करने का क्रम:
+1. Supabase SQL Editor: supabase/migrations/202612310001_security.sql चलाएँ.
+2. MENU & STOCK खोलकर देखें कि सारे items server (menu_items) पर हैं. जो item वहाँ नहीं, उसका order अब reject होगा.
+3. Deploy: supabase functions deploy customer-orders master-login master-recovery master-manage-staff manage-cafe-settings
+4. नया APK build/install करें. पुराना staff login एक बार दोबारा करना होगा.
+5. Supabase Dashboard: अपने account पर 2FA चालू करें.
+Test: एक order, Master/Admin/Delivery login, Devices से दूसरा phone logout.

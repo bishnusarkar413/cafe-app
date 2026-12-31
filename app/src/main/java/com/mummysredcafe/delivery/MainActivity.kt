@@ -307,6 +307,7 @@ class MainActivity : Activity() {
     private fun button(label: String, color: Int, textColor: Int = Color.WHITE, action: () -> Unit): TextView = TextView(this).apply {
         text = tr(label); textSize = 15f; setTextColor(textColor); gravity = Gravity.CENTER; setTypeface(Typeface.DEFAULT, Typeface.BOLD)
         background = rounded(color, Color.TRANSPARENT, 24); setPadding(dp(12), dp(13), dp(12), dp(13)); setOnClickListener { action() }
+        if (android.os.Build.VERSION.SDK_INT >= 26) tooltipText = tr(tipFor(label))
     }
     private fun vertical(): LinearLayout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     private fun horizontal(): LinearLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -415,6 +416,8 @@ class MainActivity : Activity() {
         content.addView(vibe, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(12), dp(12), dp(12), 0) })
         val deliveryLine = text("🛵 Delivery charge: " + (if (deliveryFee > 0) "₹$deliveryFee" else "FREE / ₹0"), 13f, Color.rgb(255, 214, 90), true).apply { gravity = Gravity.CENTER; setPadding(dp(12), dp(8), dp(12), 0) }
         content.addView(deliveryLine)
+        content.addView(button("🔍 Search / सब कुछ खोजें", cardNavy) { showSearch() }, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(12), dp(10), dp(12), 0) })
+        content.post { if (!openDeepLink()) showTourOnce() }
         // Offer / announcement banner (public settings, loaded in background)
         val offerBanner = vertical().apply { visibility = View.GONE; setPadding(dp(14), dp(12), dp(14), dp(12)); background = rounded(Color.rgb(60, 28, 28), gold, 14) }
         content.addView(offerBanner, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(12), dp(12), dp(12), 0) })
@@ -925,6 +928,14 @@ class MainActivity : Activity() {
         details.setText(prefs.getString("saved_customer_details", "") ?: "")
         nameEt.setText(prefs.getString("saved_customer_name", "") ?: "")
         phoneEt.setText(prefs.getString("saved_customer_phone", "") ?: "")
+        // Draft: likhte hi save, wapas aane par waisa hi.
+        listOf(details to "saved_customer_details", nameEt to "saved_customer_name", phoneEt to "saved_customer_phone").forEach { (box, key) ->
+            box.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+                override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+                override fun afterTextChanged(e: android.text.Editable?) { prefs.edit().putString(key, e.toString()).apply() }
+            })
+        }
         fun lp() = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(4), 0, dp(4)) }
         panel.addView(details, lp())
         panel.addView(text("Receiver details for this address", 13f, grey).apply { setPadding(0, dp(6), 0, 0) })
@@ -1220,7 +1231,7 @@ class MainActivity : Activity() {
                                     when (realRole) { "master" -> showMasterDashboard(); "admin" -> showAdminDashboard(); else -> showDeliveryDashboard() }
                                 }
                             } catch (e: Exception) {
-                                runOnUiThread { Toast.makeText(this, tr("Login fail: ${e.message}"), Toast.LENGTH_LONG).show() }
+                                runOnUiThread { Toast.makeText(this, tr(if (e is java.io.IOException) "Internet connection जाँचें" else "Login fail: Username या Password गलत है"), Toast.LENGTH_LONG).show() }
                             }
                         }
                     }
@@ -1463,13 +1474,17 @@ class MainActivity : Activity() {
         val c = dashboardContent(root)
         c.addView(button("👥 STAFF MANAGEMENT", gold, Color.BLACK) { showStaffManagement() })
         c.addView(button("📦 ORDER MANAGEMENT", purple) { showLiveOrders() })
+        c.addView(button("☑ BULK ACTIONS", purple) { showBulkActions() })
         c.addView(button("💵 CASH ON DELIVERY सेटिंग", Color.rgb(39, 112, 91)) { showCodSetting() })
         c.addView(button("📍 LIVE DELIVERY GPS", Color.rgb(31, 105, 150)) { showLiveLocations() })
         c.addView(button("🍔 MENU & STOCK", navy) { showAdminPanel() })
         c.addView(button("⚙️ CAFE SETTINGS — AUTO SYNC", Color.rgb(39, 112, 91)) { showCafeSettings() })
         c.addView(languageButton { showMasterDashboard() })
         c.addView(button("APK UPLOAD (New Version)", Color.rgb(37, 100, 145)) { pickApkForUpload() })
+        c.addView(button("📊 SALES REPORT", navy) { showSalesReport() })
+        c.addView(button("📱 LOGGED-IN DEVICES", navy) { showDevices() })
         c.addView(button("LOG OUT", Color.rgb(170, 48, 55)) { logoutStaff() })
+        hideAdvanced(c)
         setContentView(root)
     }
 
@@ -1529,12 +1544,15 @@ class MainActivity : Activity() {
         val root = staffScreen("ADMIN DASHBOARD", "Cafe और Orders प्रबंधन")
         val c = dashboardContent(root)
         c.addView(button("📦 ORDER MANAGEMENT", purple) { showLiveOrders() })
+        c.addView(button("☑ BULK ACTIONS", purple) { showBulkActions() })
         c.addView(button("💵 CASH ON DELIVERY सेटिंग", Color.rgb(39, 112, 91)) { showCodSetting() })
         c.addView(button("📍 DELIVERY GPS", Color.rgb(31, 105, 150)) { showLiveLocations() })
         c.addView(button("🍔 MENU & STOCK", gold, Color.BLACK) { showAdminPanel() })
         c.addView(button("🔐 CHANGE PASSWORD (Delivery Boy / मेरा)", purple) { choosePasswordTarget() })
         c.addView(languageButton { showAdminDashboard() })
+        c.addView(button("📱 LOGGED-IN DEVICES", navy) { showDevices() })
         c.addView(button("LOG OUT", Color.rgb(170, 48, 55)) { logoutStaff() })
+        hideAdvanced(c)
         setContentView(root)
     }
 
@@ -1548,6 +1566,7 @@ class MainActivity : Activity() {
         c.addView(button("REFRESH MY ORDERS", purple) { loadOrdersInto(c, deliveryOnly = true) })
         loadOrdersInto(c, deliveryOnly = true)
         c.addView(languageButton { showDeliveryDashboard() })
+        c.addView(button("📱 LOGGED-IN DEVICES", navy) { showDevices() })
         c.addView(button("LOG OUT", navy) { logoutStaff() })
         setContentView(root)
     }
@@ -1684,7 +1703,194 @@ class MainActivity : Activity() {
         OrderAlertService.start(this)
     }
 
+    private fun showSalesReport() {
+        io.execute {
+            try {
+                val a = SupabaseApi.salesReport(staffToken)
+                val report = (0 until a.length()).joinToString("\n") { val r = a.getJSONObject(it); "${localDate(r.optString("day"))}  •  ${r.optInt("orders")} orders  •  ${money(r.optDouble("total"))}" }
+                runOnUiThread { AlertDialog.Builder(this).setTitle("पिछले 30 दिन (हर घंटे update)").setMessage(report.ifBlank { "अभी कोई delivered order नहीं" }).setPositiveButton("OK", null).show() }
+            } catch (e: Exception) { say("Report नहीं खुली: ${e.message}") }
+        }
+    }
+
+    private fun money(v: Double): String = java.text.NumberFormat.getCurrencyInstance(java.util.Locale.getDefault())
+        .apply { currency = java.util.Currency.getInstance("INR") }.format(v)
+
+    private fun localDate(iso: String): String = try {
+        val d = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(iso)!!
+        java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(d)
+    } catch (_: Exception) { iso }
+
+    private fun tipFor(label: String): String = when {
+        "ORDER NOW" in label -> "यह item cart में डालें"
+        "PLACE ORDER" in label -> "Order cafe को भेजें"
+        "ORDER MANAGEMENT" in label -> "Orders देखें और आगे बढ़ाएँ"
+        "BULK" in label -> "कई orders एक साथ बदलें"
+        "MENU" in label -> "Items, दाम और stock बदलें"
+        "GPS" in label -> "Delivery की location देखें"
+        "REPORT" in label -> "रोज़ की बिक्री"
+        "DEVICES" in label -> "Login वाले phone देखें और हटाएँ"
+        else -> label
+    }
+
+    private fun hideAdvanced(c: LinearLayout) {
+        val hidden = (0 until c.childCount).map { c.getChildAt(it) }.filter { v ->
+            val t = (v as? TextView)?.text?.toString() ?: ""
+            t.startsWith("📱") || t.startsWith("🔐")
+        }
+        if (hidden.isEmpty()) return
+        hidden.forEach { it.visibility = View.GONE }
+        c.addView(button("⚙ ADVANCED", navy) {
+            hidden.forEach { it.visibility = if (it.visibility == View.GONE) View.VISIBLE else View.GONE }
+        }, c.indexOfChild(hidden.first()))
+    }
+
+    private fun showTourOnce() {
+        if (prefs.getBoolean("tour_done", false)) return
+        prefs.edit().putBoolean("tour_done", true).apply()
+        val steps = listOf("ORDER NOW दबाकर item चुनें।", "My Order में cart देखें, पता भरें और order भेजें।", "Search से कोई भी item या screen तुरंत खोजें। किसी button को दबाकर रखें तो उसकी जानकारी दिखेगी।")
+        fun step(i: Int) {
+            AlertDialog.Builder(this).setTitle("${i + 1}/${steps.size}").setMessage(tr(steps[i]))
+                .setPositiveButton(if (i < steps.lastIndex) "आगे" else "ठीक है") { _, _ -> if (i < steps.lastIndex) step(i + 1) }
+                .setNegativeButton("Skip", null).show()
+        }
+        step(0)
+    }
+
+    private var deepLinkUsed = false
+    private fun openDeepLink(): Boolean {
+        val u = intent?.data ?: return false
+        if (deepLinkUsed || u.scheme != "cafe24") return false
+        deepLinkUsed = true
+        when (u.lastPathSegment) {
+            "categories" -> showCategories()
+            "cart" -> showOrders()
+            "myorders" -> showMyOrders()
+            "account" -> showAccount()
+            "help" -> showHelp()
+            "search" -> showSearch(u.getQueryParameter("q") ?: "")
+            else -> return false
+        }
+        return true
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent); deepLinkUsed = false
+        if (staffToken.isBlank()) openDeepLink()
+    }
+
+    override fun onKeyShortcut(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (keyCode == android.view.KeyEvent.KEYCODE_K && event.isCtrlPressed && staffToken.isBlank()) { showSearch(); return true }
+        return super.onKeyShortcut(keyCode, event)
+    }
+
+    private var searchOpen = false
+    /** Search + command palette: items aur screens dono, category aur price filter ke saath. */
+    private fun showSearch(start: String = "") {
+        if (searchOpen) return
+        searchOpen = true
+        val box = EditText(this).apply { hint = tr("Item या screen का नाम"); setSingleLine(); setText(start) }
+        val cats = listOf("सभी") + foods.map { it.category }.distinct()
+        val prices = listOf(0 to "कोई भी दाम", 100 to "₹100 तक", 200 to "₹200 तक", 500 to "₹500 तक")
+        var cat = 0; var price = 0
+        val results = vertical()
+        val wrap = vertical().apply { setPadding(dp(16), dp(8), dp(16), dp(8)); addView(box) }
+        var dialog: AlertDialog? = null
+        fun row(label: String, action: () -> Unit) = results.addView(button(label, cardNavy) { action() },
+            LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(6), 0, 0) })
+        fun fill() {
+            results.removeAllViews()
+            val q = box.text.toString().trim()
+            listOf<Pair<String, () -> Unit>>("Categories" to { showCategories() }, "My Order / Cart" to { showOrders() },
+                "My Orders" to { showMyOrders() }, "Account" to { showAccount() }, "Help" to { showHelp() })
+                .filter { q.isNotEmpty() && it.first.contains(q, true) }.forEach { (name, go) -> row("➜ $name") { dialog?.dismiss(); go() } }
+            foods.filter { it.available && it.name.contains(q, true) && (cat == 0 || it.category == cats[cat]) && (price == 0 || it.finalPrice <= prices[price].first) }
+                .take(20).forEach { food -> row("＋ ${food.name}  ${money(food.finalPrice.toDouble())}") {
+                    cart.add(food); orders.add("${food.name} — ₹${food.finalPrice}"); updateCartCount()
+                    Toast.makeText(this, tr("Added to My Order (${cart.size})"), Toast.LENGTH_SHORT).show()
+                } }
+            if (results.childCount == 0) results.addView(text("कुछ नहीं मिला", 14f, muted))
+        }
+        lateinit var catButton: TextView
+        lateinit var priceButton: TextView
+        catButton = button("Category: सभी", navy) { cat = (cat + 1) % cats.size; catButton.text = "Category: ${cats[cat]}"; fill() }
+        priceButton = button(prices[0].second, navy) { price = (price + 1) % prices.size; priceButton.text = prices[price].second; fill() }
+        wrap.addView(catButton); wrap.addView(priceButton); wrap.addView(results)
+        box.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+            override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+            override fun afterTextChanged(e: android.text.Editable?) { fill() }
+        })
+        fill()
+        dialog = AlertDialog.Builder(this).setView(ScrollView(this).apply { addView(wrap) })
+            .setNegativeButton("बंद करें", null)
+            .setNeutralButton("🔗 Share", null).create()
+        dialog.setOnDismissListener { searchOpen = false }
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+            val link = "cafe24://open/search?q=" + android.net.Uri.encode(box.text.toString())
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link), "Share"))
+        }
+    }
+
+    private fun showBulkActions() {
+        if (demoMode) { say("Demo mode में नहीं"); return }
+        io.execute {
+            try {
+                val a = SupabaseApi.orders(staffToken)
+                val open = (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optString("status") !in listOf("delivered", "completed", "cancelled") }
+                runOnUiThread {
+                    if (open.isEmpty()) { say("कोई चालू order नहीं"); return@runOnUiThread }
+                    val picked = BooleanArray(open.size)
+                    val labels = open.map { it.optString("customer_name") + " • " + money(it.optDouble("total_amount")) + " • " + it.optString("status") }
+                    AlertDialog.Builder(this).setTitle("Orders चुनें")
+                        .setMultiChoiceItems(labels.toTypedArray(), picked) { _, i, on -> picked[i] = on }
+                        .setPositiveButton("आगे") { _, _ ->
+                            val ids = open.indices.filter { picked[it] }.map { open[it].getString("id") }
+                            if (ids.isNotEmpty()) chooseBulkStatus(ids)
+                        }.setNegativeButton("बंद करें", null).show()
+                }
+            } catch (e: Exception) { say("Orders नहीं खुले: ${e.message}") }
+        }
+    }
+
+    private fun chooseBulkStatus(ids: List<String>) {
+        val statuses = arrayOf("preparing", "ready_for_pickup", "cancelled")
+        AlertDialog.Builder(this).setTitle("${ids.size} orders को क्या करें?").setItems(statuses) { _, i ->
+            AlertDialog.Builder(this).setMessage("${ids.size} orders → ${statuses[i]}?")
+                .setPositiveButton("हाँ") { _, _ ->
+                    io.execute {
+                        val ok = ids.count { id -> try { SupabaseApi.updateOrder(id, staffToken, JSONObject().put("status", statuses[i])); true } catch (_: Exception) { false } }
+                        say("$ok बदले, ${ids.size - ok} नहीं बदले (payment बाकी हो सकता है)")
+                    }
+                }.setNegativeButton("नहीं", null).show()
+        }.show()
+    }
+
+    private fun showDevices() {
+        io.execute {
+            try {
+                val a = SupabaseApi.sessions(staffToken)
+                val rows = (0 until a.length()).map { a.getJSONObject(it) }
+                val labels = rows.map { (if (it.optBoolean("is_current")) "✔ यह phone\n" else "") + it.optString("device").take(70) + "\n" + it.optString("ip") + " • " + localDate(it.optString("since").take(10)) }
+                runOnUiThread {
+                    AlertDialog.Builder(this).setTitle("Logged-in devices (हटाने के लिए दबाएँ)")
+                        .setItems(labels.toTypedArray()) { _, i ->
+                            if (rows[i].optBoolean("is_current")) logoutStaff()
+                            else io.execute {
+                                try { SupabaseApi.revokeSession(staffToken, rows[i].getString("id")); say("Device logout हो गया"); showDevices() }
+                                catch (e: Exception) { say("नहीं हुआ: ${e.message}") }
+                            }
+                        }.setNegativeButton("बंद करें", null).show()
+                }
+            } catch (e: Exception) { say("Devices नहीं खुले: ${e.message}") }
+        }
+    }
+
     private fun logoutStaff() {
+        val oldToken = staffToken
+        if (oldToken.isNotBlank()) io.execute { try { SupabaseApi.signOut(oldToken) } catch (_: Exception) { } }
         stopService(Intent(this, OrderAlertService::class.java))
         gpsHandler.removeCallbacks(gpsRefreshTask)
         gpsHandler.removeCallbacks(orderRefreshTask)

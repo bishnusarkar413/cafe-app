@@ -1,0 +1,5 @@
+1. पहले SECURITY_V3_40_HINDI.txt के steps.
+2. Database backup लें, फिर SQL Editor में 202612310002_archive_report.sql चलाएँ.
+3. supabase functions deploy customer-orders
+4. नया APK build/install करें. Master dashboard > SALES REPORT.
+ध्यान: 90 दिन पुराने पूरे हुए orders app की order list से हटकर orders_archive में जाएँगे.

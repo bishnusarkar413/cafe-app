@@ -33,6 +33,11 @@ Deno.serve(async (req) => {
   let body: { username?: string; password?: string };
   try { body = await req.json(); } catch { return json({ error: 'Invalid JSON' }, 400); }
   const username = (body.username ?? '').trim().toLowerCase();
+  const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim();
+  if (username === fixedId) {
+    const { data: allowed } = await createClient(url, serviceKey).rpc('hit_rate', { p_key: 'master-login:' + ip, p_max: 10, p_seconds: 900 });
+    if (allowed === false) return json({ error: 'Bahut zyada koshish. 15 minute baad karein.' }, 429);
+  }
   const idOk = safeEqual(username, fixedId);
   const pwOk = safeEqual(body.password ?? '', fixedPw);
   if (!(idOk && pwOk)) {
@@ -74,7 +79,7 @@ Deno.serve(async (req) => {
   }
 
   // 3) Sign in -> automatic login session for the app.
-  const { data: s, error: se } = await createClient(url, anon).auth.signInWithPassword({ email, password: fixedPw });
+  const { data: s, error: se } = await createClient(url, anon, { global: { headers: { 'User-Agent': req.headers.get('user-agent') ?? '' } } }).auth.signInWithPassword({ email, password: fixedPw });
   if (se || !s.session) return json({ error: se?.message ?? 'Sign-in failed' }, 500);
   return json({
     access_token: s.session.access_token, refresh_token: s.session.refresh_token,

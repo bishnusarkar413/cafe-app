@@ -33,6 +33,11 @@ Deno.serve(async (req) => {
   let body: { recovery_username?: string; recovery_password?: string; new_username?: string; new_password?: string };
   try { body = await req.json(); } catch { return json({ error: 'Invalid JSON' }, 400); }
 
+  const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim();
+  if (true) {
+    const { data: allowed } = await createClient(url, serviceKey).rpc('hit_rate', { p_key: 'master-recovery:' + ip, p_max: 10, p_seconds: 900 });
+    if (allowed === false) return json({ error: 'Bahut zyada koshish. 15 minute baad karein.' }, 429);
+  }
   const okId = safeEqual((body.recovery_username ?? '').trim().toLowerCase(), recId);
   const okPw = safeEqual(body.recovery_password ?? '', recPw);
   if (!(okId && okPw)) {
@@ -72,7 +77,7 @@ Deno.serve(async (req) => {
     if (ie) return json({ error: ie.message }, 500);
   }
 
-  const { data: s, error: se } = await createClient(url, anon).auth.signInWithPassword({ email, password: newPw });
+  const { data: s, error: se } = await createClient(url, anon, { global: { headers: { 'User-Agent': req.headers.get('user-agent') ?? '' } } }).auth.signInWithPassword({ email, password: newPw });
   if (se || !s.session) return json({ error: se?.message ?? 'Sign-in failed' }, 500);
   return json({
     access_token: s.session.access_token, refresh_token: s.session.refresh_token,

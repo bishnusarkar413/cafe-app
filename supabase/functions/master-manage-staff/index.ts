@@ -39,12 +39,14 @@ Deno.serve(async (req) => {
       user_id: data.user.id, staff_role: role, login_id: username, display_name: body.display_name.trim(), is_active: true, is_blocked: false
     });
     if (insertError) { await admin.auth.admin.deleteUser(data.user.id); return json({ error: insertError.message }, 400); }
+    await admin.from('audit_log').insert({ actor: userData.user.id, action: 'staff create ' + role, target: data.user.id });
     return json({ user_id: data.user.id, role });
   }
 
   if (!body.user_id) return json({ error: 'user_id required' }, 400);
   const { data: target } = await admin.from('staff_profiles').select('staff_role').eq('user_id', body.user_id).maybeSingle();
   if (!target) return json({ error: 'Target account not found' }, 404);
+  const audit = () => admin.from('audit_log').insert({ actor: userData.user.id, action: 'staff ' + body.action, target: body.user_id });
   const isSelf = body.user_id === userData.user.id;
 
   if (body.action === 'reset_password') {
@@ -67,6 +69,7 @@ Deno.serve(async (req) => {
     const { error } = await admin.auth.admin.updateUserById(body.user_id, { password: body.password });
     if (error) return json({ error: error.message }, 400);
     await admin.from('staff_profiles').update({ updated_at: new Date().toISOString() }).eq('user_id', body.user_id);
+    await audit();
     return json({ success: true });
   }
 
@@ -75,5 +78,6 @@ Deno.serve(async (req) => {
   const active = !!body.active;
   const { error } = await admin.from('staff_profiles').update({ is_active: active, is_blocked: !active, updated_at: new Date().toISOString() }).eq('user_id', body.user_id);
   if (error) return json({ error: error.message }, 400);
+  await audit();
   return json({ success: true, active });
 });

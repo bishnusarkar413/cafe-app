@@ -28,5 +28,6 @@ Deno.serve(async (req) => {
     cafe_address: String(s.cafe_address ?? '').slice(0, 250), cafe_location: String(s.cafe_location ?? '').slice(0, 40) };
   const rows = Object.entries(safe).map(([setting_key, setting_value]) => ({ setting_key, setting_value, updated_at: new Date().toISOString() }));
   const { error } = await admin.from('cafe_settings').upsert(rows, { onConflict: 'setting_key' }); if (error) return json({ error: error.message }, 500);
+  await admin.from('audit_log').insert({ actor: ud.user.id, action: 'settings save' });
   return json({ success: true, settings: safe });
 });

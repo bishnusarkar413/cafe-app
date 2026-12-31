@@ -3,6 +3,7 @@ const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 const hex = (bytes: Uint8Array) => Array.from(bytes).map(x => x.toString(16).padStart(2, '0')).join('');
 async function sha256(value: string) { return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))); }
+let settingsCache: { at: number; p: Promise<Record<string, unknown>> } | null = null;
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ error: 'POST required' }, 405);
@@ -10,6 +11,11 @@ Deno.serve(async (req) => {
   if (!url || !serviceKey) return json({ error: 'Server secrets are not configured' }, 500);
   let body: any; try { body = await req.json(); } catch { return json({ error: 'Invalid JSON' }, 400); }
   const admin = createClient(url, serviceKey);
+  const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim();
+  const limit = async (k: string, max: number, sec: number) => (await admin.rpc('hit_rate', { p_key: k, p_max: max, p_seconds: sec })).data !== false;
+  const busy = () => json({ error: 'Bahut zyada request. Thodi der baad koshish karein.' }, 429);
+  if (body.action === 'create' && !(await limit('order:' + ip, 5, 600) && await limit('order:all', 200, 600))) return busy();
+  if (body.action !== 'create' && !(await limit('other:' + ip, 120, 60))) return busy();
   if (body.action === 'create') {
     const name = String(body.customer_name ?? '').trim(); const phone = String(body.customer_phone ?? '').trim(); const address = String(body.delivery_address ?? '').trim();
     const lat = Number(body.customer_latitude); const lon = Number(body.customer_longitude);
@@ -18,9 +24,15 @@ Deno.serve(async (req) => {
     if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180)
       return json({ error: 'Current customer location is required to place this order' }, 400);
     if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 20) return json({ error: 'Order must contain 1 to 20 items' }, 400);
+    // Har customer (phone) ke liye: 1 ghante me 3 order.
+    if (!(await limit('phone:' + await sha256(phone.replace(/\D/g, '').slice(-10)), 3, 3600))) return busy();
     let total = 0; const items = [];
     for (const raw of body.items) {
-      const itemName = String(raw?.name ?? '').trim(); const price = Number(raw?.unit_price); const qty = Number(raw?.quantity);
+      const itemName = String(raw?.name ?? '').trim();
+      // Qeemat hamesha server ke menu se, phone se nahi.
+      const { data: m } = await admin.from('menu_items').select('price,discount_percent,available').eq('name', itemName).maybeSingle();
+      if (!m || !m.available) return json({ error: 'Item abhi menu me nahi hai: ' + itemName.slice(0, 60) }, 400);
+      const price = m.discount_percent > 0 ? Math.floor((m.price * (100 - m.discount_percent) + 50) / 100) : m.price; const qty = Number(raw?.quantity);
       if (!itemName || itemName.length > 120 || !Number.isInteger(price) || price < 0 || price > 100000 || !Number.isInteger(qty) || qty < 1 || qty > 20)
         return json({ error: 'Invalid order item' }, 400);
       total += price * qty; items.push({ name: itemName, category: String(raw.category ?? '').slice(0, 30), unit_price: price, quantity: qty });
@@ -66,10 +78,16 @@ Deno.serve(async (req) => {
     return json({ deleted: true });
   }
   if (body.action === 'public_settings') {
-    const { data } = await admin.from('cafe_settings').select('setting_key,setting_value')
-      .in('setting_key', ['accepting_orders', 'contact_phone', 'announcement', 'offer_enabled', 'offer_title', 'offer_text', 'cafe_address', 'cafe_location', 'delivery_fee']);
-    const settings: Record<string, unknown> = {}; for (const row of data ?? []) settings[row.setting_key] = row.setting_value;
-    return json({ settings });
+    // Ek saath aayi requests ek hi query ka intezaar karti hain (stampede nahi).
+    if (!settingsCache || Date.now() - settingsCache.at > 30_000) {
+      settingsCache = { at: Date.now(), p: (async () => {
+        const { data, error } = await admin.from('cafe_settings').select('setting_key,setting_value').in('setting_key', ['accepting_orders', 'contact_phone', 'announcement', 'offer_enabled', 'offer_title', 'offer_text', 'cafe_address', 'cafe_location', 'delivery_fee']);
+        if (error) throw error;
+        return Object.fromEntries((data ?? []).map((r: any) => [r.setting_key, r.setting_value]));
+      })() };
+    }
+    try { return json({ settings: await settingsCache.p }); }
+    catch { settingsCache = null; return json({ error: 'Settings abhi nahi mili' }, 500); }
   }
   return json({ error: 'Unsupported action' }, 400);
 });
